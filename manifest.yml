@@ -30,13 +30,13 @@ modules:
       description: Blocks the transition until every .glb/.gltf attachment on the work item has passed Asset Gate validation against the project budget.
       projectTypes: ['company-managed', 'team-managed']
       expression: >-
-        issue.attachments.filter(a => a.filename.toLowerCase().endsWith('.glb') || a.filename.toLowerCase().endsWith('.gltf')).length == 0
+        issue.attachments.filter(a => a.filename.toLowerCase().slice(-4) == '.glb' || a.filename.toLowerCase().slice(-5) == '.gltf').length == 0
         ? true
         : (issue.properties['asset-gate'] == null
           ? 'Asset Gate has not checked the 3D attachments yet. Open the Asset Gate panel, wait for the check, then try again.'
-          : (issue.attachments.filter(a => (a.filename.toLowerCase().endsWith('.glb') || a.filename.toLowerCase().endsWith('.gltf')) && (issue.properties['asset-gate'].results[a.id + ''] == null || issue.properties['asset-gate'].results[a.id + ''].s != 'pass')).length == 0
+          : (issue.attachments.filter(a => (a.filename.toLowerCase().slice(-4) == '.glb' || a.filename.toLowerCase().slice(-5) == '.gltf') && (issue.properties['asset-gate'].results[a.id + ''] == null || issue.properties['asset-gate'].results[a.id + ''].s != 'pass')).length == 0
             ? true
-            : 'Asset Gate: ' + issue.attachments.filter(a => (a.filename.toLowerCase().endsWith('.glb') || a.filename.toLowerCase().endsWith('.gltf')) && (issue.properties['asset-gate'].results[a.id + ''] == null || issue.properties['asset-gate'].results[a.id + ''].s != 'pass')).map(a => a.filename).join(', ') + ' did not pass the asset budget. See the Asset Gate panel for fixes.'))
+            : 'Asset Gate: ' + issue.attachments.filter(a => (a.filename.toLowerCase().slice(-4) == '.glb' || a.filename.toLowerCase().slice(-5) == '.gltf') && (issue.properties['asset-gate'].results[a.id + ''] == null || issue.properties['asset-gate'].results[a.id + ''].s != 'pass')).map(a => a.filename).join(', ') + ' did not pass the asset budget. See the Asset Gate panel for fixes.'))
   rovo:agent:
     - key: tech-art-reviewer
       name: Tech Art Reviewer
