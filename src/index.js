@@ -153,6 +153,21 @@ resolver.define('getIssueState', async ({ context }) => {
   return { issueKey: issue.key, projectKey: issue.projectKey, summary: issue.property, assets: reports, budget, stale };
 });
 
+/** The gate verdict and the files blocking it (for the background status watcher); queues a sync for missing reports. */
+resolver.define('getVerdict', async ({ context }) => {
+  const visible = await assertCanSeeIssue(context.extension.issue.key);
+  const assessment = await assessIssue(visible.id);
+  await syncMissing(assessment);
+  const { assets, reports, fingerprint, decision } = assessment;
+  const blocking = assets
+    .filter((a) => {
+      const report = reports.get(a.id);
+      return isCurrentReport(report, fingerprint) && report.status !== 'pass';
+    })
+    .map((a) => a.filename);
+  return { verdict: decision.verdict, blocking };
+});
+
 resolver.define('revalidate', async ({ context }) => {
   const issue = await assertCanSeeIssue(context.extension.issue.key);
   return forcedRecheck(issue.id);

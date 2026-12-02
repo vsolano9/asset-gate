@@ -136,3 +136,34 @@ test('budget form validation', () => {
   assert.deepEqual(validateBudgetForm({ minSizeM: '1', maxSizeM: '200' }, fields, preset), {});
   assert.deepEqual(toStoredBudget({ preset: 'web', maxTriangles: '30000', minSizeM: '', requireUVs: false }, fields), { preset: 'web', maxTriangles: 30000, requireUVs: false });
 });
+
+test('status watcher notifies once when a check settles to a new verdict', async () => {
+  const { startStatusWatcher, flagFor } = await import(src + 'statusWatcher.js');
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const verdicts = ['none', 'pending', 'pending', 'fail'];
+    let calls = 0;
+    const notified = [];
+    let issueChanged;
+    const stop = startStatusWatcher({
+      fetchVerdict: async () => ({ verdict: verdicts[Math.min(calls++, verdicts.length - 1)], blocking: ['curator_v1_export.glb'] }),
+      notify: (result) => notified.push(result.verdict),
+      onIssueChanged: (fn) => { issueChanged = fn; return { unsubscribe() {} }; },
+    });
+    await flush();
+    assert.deepEqual(notified, [], 'the verdict on load is what the sidebar already shows');
+    issueChanged(); // a file was attached
+    await flush();
+    mock.timers.tick(4000); await flush();
+    assert.deepEqual(notified, [], 'pending is not announced');
+    mock.timers.tick(4000); await flush();
+    assert.deepEqual(notified, ['fail'], 'the settled result is announced once');
+    mock.timers.tick(4000); await flush();
+    assert.equal(calls, 4, 'polling stops once settled');
+    stop();
+    assert.match(flagFor({ verdict: 'fail', blocking: ['a.glb', 'b.glb', 'c.glb', 'd.glb'] }).description, /a\.glb, b\.glb, c\.glb and 1 more did not pass/);
+    assert.equal(flagFor({ verdict: 'pass' }).appearance, 'success');
+  } finally {
+    mock.timers.reset();
+  }
+});

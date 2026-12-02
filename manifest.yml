@@ -30,6 +30,12 @@ modules:
       icon: resource:app;icon.svg
       dynamicProperties:
         function: context-status-fn
+  jira:issueViewBackgroundScript:
+    - key: asset-gate-status-watcher
+      title: Asset Gate status
+      resource: app
+      resolver:
+        function: resolver-fn
   jira:projectSettingsPage:
     - key: asset-gate-settings
       resource: app

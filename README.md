@@ -5,7 +5,7 @@
 Game and 3D teams track art in Jira, but broken exports usually surface only when they reach the build: a character exported in centimetres (186 m tall), a raw generated model with 300,000 triangles, textures that blow the memory budget, meshes without normals. Asset Gate catches them the moment the file is attached.
 
 - **Automatic validation.** Every `.glb`/`.gltf` attached to a work item is checked with the official [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator) and against the project's asset budget: triangles, draw calls, materials, texture resolution and power-of-two sizes, file size, normals, UVs, embedded resources, and real-world scale in metres.
-- **See the problem.** The work item shows Ready / Blocked / Checking. The panel lists every check with its value, limit and a concrete fix. A 3D preview highlights the meshes behind the selected failure and stands a 1.8 m person next to the asset, so scale mistakes are obvious.
+- **See the problem.** The work item shows Ready / Blocked / Checking, and a Jira flag announces the result as soon as a check finishes, even with the panel collapsed. The panel lists every check with its value, limit and a concrete fix. A 3D preview highlights the meshes behind the selected failure and stands a 1.8 m person next to the asset, so scale mistakes are obvious.
 - **Gate the workflow.** Add the *Asset Gate – 3D assets pass budget* validator to a transition (for example to *Done*), and Jira refuses the move until every 3D attachment passes. The validator reads only Asset Gate's own reports in Forge storage, so editing the work item cannot fake a pass.
 - **Ask the Tech Art Reviewer.** A Rovo agent reads the reports, explains failures in plain language, orders fixes by impact and can re-check assets. The same actions are exposed as MCP tools through the `rovo:mcp` module.
 - **Budgets per project.** Presets for Web/three.js, Mobile, and PC/console, with per-field overrides.
@@ -49,6 +49,7 @@ Jira attachment created/deleted ──► trigger ──► async queue (one job
 
 - Files are analyzed up to 100 MB. A `.gltf` must embed its buffers and images (data URIs); attachments are single files, so anything external fails the *Self-contained file* check. Export `.glb` when in doubt.
 - The issue property `asset-gate` powers JQL (`assetGate = fail`) and the Rovo project listing. Users who can edit a work item can also edit its properties, so the property is informational: the workflow gate, the sidebar status and the asset report read only Asset Gate's own stored reports.
+- Jira re-reads the sidebar status only when the page loads or the panel is expanded or collapsed; an app cannot refresh it from the background. The completion flag covers checks that finish while the page is open.
 - A forced re-check is limited to one per work item every 30 seconds. A failed download is retried automatically after about two minutes.
 - GPU-instanced meshes (`EXT_mesh_gpu_instancing`) are measured from their real per-instance transforms; for sparse or very large instance data (over 200,000 instances) the size is approximated from the accessor ranges.
 
