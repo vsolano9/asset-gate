@@ -3,4 +3,4 @@ static/app/node_modules/
 static/app/dist/
 .env
 *.log
-public/decoders/
+static/app/public/decoders/

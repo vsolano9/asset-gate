@@ -105,7 +105,9 @@ export default function Panel() {
         </div>
       )}
       {state.assets.map((asset) => (
-        <AssetCard key={asset.attachment.id} asset={asset} onAsk={() => askAgent(asset)} />
+        <CardBoundary key={asset.attachment.id} name={asset.attachment.filename}>
+          <AssetCard asset={asset} onAsk={() => askAgent(asset)} />
+        </CardBoundary>
       ))}
     </div>
   );
@@ -122,7 +124,7 @@ function AssetCard({ asset, onAsk }) {
   const passing = checks.filter((c) => c.status === 'pass');
   const [showPassing, setShowPassing] = useState(false);
   const selectedCheck = checks.find((c) => c.id === selected);
-  const highlight = focusMesh !== null ? [focusMesh] : selectedCheck ? selectedCheck.parts.filter((p) => p.kind === 'mesh').map((p) => p.index) : [];
+  const highlight = focusMesh !== null ? [{ index: focusMesh }] : selectedCheck ? selectedCheck.parts.filter((p) => p.kind === 'mesh') : [];
   const heavyMeshes = [...(report?.meshes ?? [])].filter((m) => m.instances > 0).sort((a, b) => b.triangles * b.instances - a.triangles * a.instances).slice(0, 8);
   const totalTris = report?.stats?.triangles || 1;
 
@@ -148,7 +150,7 @@ function AssetCard({ asset, onAsk }) {
           <Stat label="Draw calls" value={fmtInt(report.stats.drawCalls)} />
           <Stat label="Materials" value={fmtInt(report.stats.materials)} />
           <Stat label="Size (m)" value={report.stats.bounds ? report.stats.bounds.size.map((v) => v.toFixed(2)).join(' × ') : '—'} />
-          <Stat label="Textures" value={report.stats.images.length ? report.stats.images.map((i) => `${i.width}×${i.height}`).join(', ') : 'none'} />
+          <Stat label="Textures" value={report.stats.images.length ? summarizeTextures(report.stats.images) : 'none'} />
         </div>
       )}
       {showViewer && entry.s !== 'pending' && <Viewer attachmentId={attachment.id} highlightMeshes={highlight} />}
@@ -171,7 +173,7 @@ function AssetCard({ asset, onAsk }) {
                 <span className="check-limit muted"> {c.limit}</span>
               </span>
               {c.status !== 'pass' && c.fix && <div className="check-fix">{c.fix}</div>}
-              {c.status !== 'pass' && c.parts.length > 0 && <div className="check-parts muted">Meshes: {c.parts.map((p) => p.name).join(', ')}</div>}
+              {c.status !== 'pass' && c.parts.length > 0 && <div className="check-parts muted">Meshes: {listNames(c.parts.map((p) => p.name), 6)}</div>}
             </li>
           ))}
           {passing.length > 0 && (
@@ -215,4 +217,36 @@ function Stat({ label, value }) {
       <div className="stat-label">{label}</div>
     </div>
   );
+}
+
+/** Keeps one broken card (or preview) from blanking the whole panel, and says what failed. */
+class CardBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  render() {
+    if (this.state.error) {
+      return <div className="notice error">Asset Gate could not display {this.props.name}: {String(this.state.error.message ?? this.state.error)}</div>;
+    }
+    return this.props.children;
+  }
+}
+
+/** "15 × 1024×1024, 2048×1024" instead of fifteen repeats. */
+function summarizeTextures(images) {
+  const counts = new Map();
+  for (const i of images) {
+    const key = `${i.width}×${i.height}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts].map(([size, n]) => (n > 1 ? `${n} × ${size}` : size)).join(', ');
+}
+
+/** First `max` names, then "and N more". */
+function listNames(names, max) {
+  return names.length > max ? `${names.slice(0, max).join(', ')} and ${names.length - max} more` : names.join(', ');
 }

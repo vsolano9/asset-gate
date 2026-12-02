@@ -86,7 +86,7 @@ export function resolveBudget(stored = {}) {
 }
 
 const isPowerOfTwo = (n) => Number.isInteger(n) && n > 0 && (n & (n - 1)) === 0;
-const meshPart = (mesh) => ({ kind: 'mesh', index: mesh.index, name: mesh.name });
+const meshPart = (mesh, primitives) => ({ kind: 'mesh', index: mesh.index, name: mesh.name, ...(primitives ? { primitives } : {}) });
 const fmt = (n) => (Number.isInteger(n) ? n.toLocaleString('en-US') : n.toFixed(2));
 
 /** Extracts the mesh index from a validator JSON pointer such as /meshes/3/primitives/0. */
@@ -114,7 +114,7 @@ export function runChecks(facts, budget) {
     status: validator.errors <= budget.maxValidatorErrors ? 'pass' : 'fail',
     actual: `${validator.errors} errors, ${validator.warnings} warnings`,
     limit: `≤ ${budget.maxValidatorErrors} errors`,
-    parts: dedupeParts(errorMessages.map((m) => meshFromPointer(m.pointer)).filter((i) => i !== null).map((i) => inspection.meshes[i]).filter(Boolean).map(meshPart)),
+    parts: dedupeParts(errorMessages.map((m) => meshFromPointer(m.pointer)).filter((i) => i !== null).map((i) => inspection.meshes[i]).filter(Boolean).map((m) => meshPart(m))),
     fix: errorMessages.slice(0, 3).map((m) => `${m.code}: ${m.message}${m.pointer ? ` (${m.pointer})` : ''}`).join('\n') || null,
   });
 
@@ -138,7 +138,7 @@ export function runChecks(facts, budget) {
     status: overTris ? 'fail' : 'pass',
     actual: fmt(inspection.sceneTriangles),
     limit: `≤ ${fmt(budget.maxTriangles)}`,
-    parts: overTris ? heaviest.slice(0, 5).map(meshPart) : [],
+    parts: overTris ? heaviest.slice(0, 5).map((m) => meshPart(m)) : [],
     fix: overTris ? `Decimate the heaviest meshes: ${heaviest.slice(0, 3).map((m) => `${m.name} (${fmt(m.triangles * m.instances)})`).join(', ')}.` : null,
   });
 
@@ -152,7 +152,7 @@ export function runChecks(facts, budget) {
     status: overDraws ? 'fail' : 'pass',
     actual: fmt(inspection.drawCalls),
     limit: `≤ ${fmt(budget.maxDrawCalls)}`,
-    parts: overDraws ? byDraws.slice(0, 8).map(meshPart) : [],
+    parts: overDraws ? byDraws.slice(0, 8).map((m) => meshPart(m)) : [],
     fix: overDraws
       ? `Merge meshes that share a material (or use instancing). Biggest contributors: ${byDraws.slice(0, 3).map((m) => `${m.name} (${drawCallsOf(m)})`).join(', ')}.`
       : null,
@@ -171,7 +171,11 @@ export function runChecks(facts, budget) {
     status: overMaterials ? 'fail' : 'pass',
     actual: fmt(inspection.materialCount),
     limit: `≤ ${fmt(budget.maxMaterials)}`,
-    parts: dedupeParts(extra.flatMap((mat) => inspection.meshes.filter((m) => mat.meshes.includes(m.index))).map(meshPart)),
+    // Only the primitives (sub-meshes) that use an over-budget material are flagged.
+    parts: inspection.meshes
+      .map((m) => ({ m, prims: m.primitives.map((p, i) => (extra.some((mat) => mat.index === p.material) ? i : -1)).filter((i) => i >= 0) }))
+      .filter(({ prims }) => prims.length)
+      .map(({ m, prims }) => meshPart(m, prims)),
     fix: overMaterials ? `Atlas or merge the least used materials: ${extra.map((m) => m.name).join(', ')}.` : null,
   });
 
@@ -187,7 +191,7 @@ export function runChecks(facts, budget) {
     status: oversized.length ? 'fail' : 'pass',
     actual: images.length ? `max ${Math.max(...images.map((i) => Math.max(i.width ?? 0, i.height ?? 0)))} px over ${images.length} images` : 'no images',
     limit: `≤ ${budget.maxTextureSize} px`,
-    parts: dedupeParts(oversized.flatMap((img) => meshesUsingImage(img.index)).map(meshPart)),
+    parts: dedupeParts(oversized.flatMap((img) => meshesUsingImage(img.index)).map((m) => meshPart(m))),
     fix: oversized.length ? `Downscale: ${oversized.map((i) => `${inspection.images[i.index]?.name ?? `image ${i.index}`} (${i.width}×${i.height})`).join(', ')}.` : null,
   });
   if (budget.requirePowerOfTwo) {
@@ -198,7 +202,7 @@ export function runChecks(facts, budget) {
       status: npot.length ? 'fail' : 'pass',
       actual: npot.length ? `${npot.length} non-power-of-two` : 'all power-of-two',
       limit: 'width and height 2^n',
-      parts: dedupeParts(npot.flatMap((img) => meshesUsingImage(img.index)).map(meshPart)),
+      parts: dedupeParts(npot.flatMap((img) => meshesUsingImage(img.index)).map((m) => meshPart(m))),
       fix: npot.length ? `Resize to power-of-two: ${npot.map((i) => `${inspection.images[i.index]?.name ?? `image ${i.index}`} (${i.width}×${i.height})`).join(', ')}.` : null,
     });
   }
@@ -213,7 +217,7 @@ export function runChecks(facts, budget) {
       status: noNormals.length ? 'fail' : 'pass',
       actual: noNormals.length ? `${noNormals.length} meshes without normals` : 'all meshes',
       limit: 'every triangle mesh',
-      parts: noNormals.map(meshPart),
+      parts: noNormals.map((m) => meshPart(m)),
       fix: noNormals.length ? 'Export with normals (Blender: glTF export, Geometry > Normals).' : null,
     });
   }
@@ -225,7 +229,7 @@ export function runChecks(facts, budget) {
       status: noUVs.length ? 'fail' : 'pass',
       actual: noUVs.length ? `${noUVs.length} meshes without UVs` : 'all meshes',
       limit: 'every triangle mesh',
-      parts: noUVs.map(meshPart),
+      parts: noUVs.map((m) => meshPart(m)),
       fix: noUVs.length ? 'Unwrap the listed meshes before export.' : null,
     });
   }

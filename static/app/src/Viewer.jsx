@@ -128,6 +128,7 @@ export default function Viewer({ attachmentId, highlightMeshes, onMeshes }) {
           const assoc = gltf.parser.associations.get(obj) ?? gltf.parser.associations.get(obj.parent);
           const index = assoc?.meshes;
           if (index === undefined) return;
+          obj.userData.primitive = assoc?.primitives ?? 0;
           if (!byMeshIndex.has(index)) byMeshIndex.set(index, []);
           byMeshIndex.get(index).push(obj);
           obj.userData.originalMaterial = obj.material;
@@ -192,13 +193,16 @@ export default function Viewer({ attachmentId, highlightMeshes, onMeshes }) {
   useEffect(() => {
     const state = stateRef.current;
     if (!state || status !== 'ready') return;
-    const targets = new Set(highlightMeshes ?? []);
+    // Each target is { index, primitives? }: a whole mesh, or only some of its primitives.
+    const targets = new Map((highlightMeshes ?? []).map((t) => [t.index, t.primitives ?? null]));
     for (const [index, meshes] of state.byMeshIndex) {
       for (const mesh of meshes) {
         const original = mesh.userData.originalMaterial;
+        const prims = targets.get(index);
+        const hit = targets.has(index) && (prims === null || prims.includes(mesh.userData.primitive));
         if (!targets.size) {
           mesh.material = original;
-        } else if (targets.has(index)) {
+        } else if (hit) {
           const m = (Array.isArray(original) ? original[0] : original).clone();
           m.color = HIGHLIGHT.clone();
           m.emissive = HIGHLIGHT.clone().multiplyScalar(0.45);
@@ -212,7 +216,7 @@ export default function Viewer({ attachmentId, highlightMeshes, onMeshes }) {
         }
       }
     }
-  }, [highlightMeshes, status]);
+  }, [JSON.stringify(highlightMeshes), status]);
 
   return (
     <div className="viewer">

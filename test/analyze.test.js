@@ -88,7 +88,16 @@ test('material and draw-call failures name the meshes involved', async () => {
   assert.equal(materials.status, 'fail');
   assert.match(materials.fix, /Glass/);
   assert.deepEqual(materials.parts.map((p) => p.name), ['Hull']);
+  assert.deepEqual(materials.parts[0].primitives, [1]);
   const draws = checks.find((c) => c.id === 'drawCalls');
   assert.equal(draws.status, 'fail');
   assert.deepEqual(draws.parts.map((p) => p.name), ['Hull', 'Wheel']);
+  assert.ok(draws.parts.every((p) => p.primitives === undefined), 'draw-call parts must not carry a primitives index');
+});
+
+test('mesh parts carry primitives only when a check scopes them (regression: map index leaked in)', async () => {
+  const report = await analyzeAsset(makeCubeGlb({ copies: 5 }), resolveBudget({ maxTriangles: 10, maxDrawCalls: 2 }), {});
+  for (const c of report.checks) {
+    for (const p of c.parts) assert.ok(p.primitives === undefined || Array.isArray(p.primitives), `${c.id} part primitives: ${JSON.stringify(p.primitives)}`);
+  }
 });
