@@ -13,6 +13,12 @@ Codegeist 2026 entry (Atlassian Forge, Devpost). It is a 3D asset QA gate for Ji
 - Registered on Devpost (solo, 2026-12-02).
 - Open: workflow validator on a live ART transition, MCP third-party client check + `skill.md`, Settings page check, production deploy + share link + judge instructions, README, video, Devpost text.
 
+## Demo video (Victor delegated all choices, 2026-12-02)
+
+- Under 5 minutes, screen capture of the real dev site, following the storyboard: problem, cm-scale Curator blocked then fixed, other faults, workflow gate refusing Done, Tech Art Reviewer answer, budget presets, Runs on Atlassian.
+- Voice: ElevenLabs AI voiceover with captions, labelled as AI in the video and description. Upload public on Victor's YouTube channel (skills `video-production`, `youtube-studio-upload`, `record-motion`). No third-party music or trademarks beyond Atlassian's own product UI.
+- Planned for about Dec 15-19, after the live workflow gate and the production share link.
+
 ## Commands
 
 All Forge commands go through `scripts/forge.sh`. It uses the portable Node 24 at `D:/Work/_tools/node24` (Forge refuses the system Node 26) and reads credentials from `~/.config/forge-codegeist/{email,token}`. The API token expires 2027-01-31.
