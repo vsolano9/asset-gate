@@ -15,7 +15,7 @@ import { syncIssue, budgetFingerprint, isCurrentReport } from './lib/sync.js';
 import { isGltfName } from './lib/analyze.js';
 import { gateDecision } from './lib/gate.js';
 import { getIssueAttachments, downloadAttachment, setIssueProperty, PROPERTY_KEY } from './lib/jira.js';
-import { getBudget, getStoredBudget, saveBudget, getReport, saveReport, deleteReport, deleteIssueReports, claimThrottle } from './lib/store.js';
+import { getBudget, getStoredBudget, saveBudget, getReport, saveReport, deleteReport, listReportIds, deleteIssueReports, claimThrottle } from './lib/store.js';
 import { assertCanSeeIssue, assertCanSeeProject, assertCanAdministerProject, AccessError } from './lib/access.js';
 import { agentAssetView, budgetView } from './lib/agent.js';
 import { PRESETS, BUDGET_FIELDS, BUDGET_FLAGS, parseBudgetInput } from './lib/budgets.js';
@@ -33,6 +33,7 @@ const deps = {
   getReport,
   saveReport,
   deleteReport,
+  listReportIds,
   setProperty: setIssueProperty,
   log: (message) => console.error(message),
 };
@@ -71,27 +72,45 @@ export async function syncConsumer(event) {
 
 // ---------- Workflow validator ----------
 
-/** The gate decision for a work item from the app's own reports; queues a sync for missing ones. */
-async function decideIssue(issueId) {
-  const issue = await getIssueAttachments(issueId);
+/** Current reports of an issue's 3D attachments and the gate decision over them (app-owned data only). */
+async function assessIssue(issueIdOrKey) {
+  const issue = await getIssueAttachments(issueIdOrKey);
   const assets = issue.attachments.filter((a) => isGltfName(a.filename));
-  if (!assets.length) return gateDecision([], new Map(), '');
   const fingerprint = budgetFingerprint(await getBudget(issue.projectId));
   const reports = new Map(await Promise.all(assets.map(async (a) => [a.id, await getReport(issue.id, a.id)])));
-  const decision = gateDecision(issue.attachments, reports, fingerprint);
-  if (decision.missing.length) await requestSync(issue.id);
-  return decision;
+  return { issue, assets, reports, fingerprint, decision: gateDecision(issue.attachments, reports, fingerprint) };
+}
+
+/** Queues a sync for attachments without a current report; never overturns a decision already made. */
+async function syncMissing({ issue, decision }) {
+  if (!decision.missing.length) return;
+  try {
+    await requestSync(issue.id);
+  } catch (error) {
+    console.error(`Asset Gate could not queue a sync of ${issue.key}: ${error.message}`);
+  }
 }
 
 /** jira:workflowValidator function: { result, errorMessage }. Fails closed when it cannot decide. */
 export async function validateTransition(args) {
+  const issueId = args?.issue?.id;
+  if (!issueId) return { result: true }; // e.g. a Create transition: no attachments can exist yet
+  let assessment;
   try {
-    const decision = await decideIssue(args.issue.id);
-    return decision.result ? { result: true } : { result: false, errorMessage: decision.errorMessage };
+    assessment = await assessIssue(issueId);
   } catch (error) {
     console.error(`Asset Gate validator failed: ${error.message}`);
-    return { result: false, errorMessage: 'Asset Gate could not verify the 3D attachments right now. Try again in a minute.' };
+    const noAccess = /HTTP (403|404)/.test(error.message);
+    return {
+      result: false,
+      errorMessage: noAccess
+        ? 'Asset Gate cannot read this work item (for example because of its security level), so its 3D attachments cannot be verified. Ask a Jira admin to check the app\'s access.'
+        : 'Asset Gate could not verify the 3D attachments right now. Try again in a minute.',
+    };
   }
+  await syncMissing(assessment);
+  const { decision } = assessment;
+  return decision.result ? { result: true } : { result: false, errorMessage: decision.errorMessage };
 }
 
 // ---------- Issue context status lozenge ----------
@@ -102,10 +121,10 @@ const CONTEXT_STATUS = {
   pending: { label: 'Checking', type: 'inprogress' },
 };
 
-/** Dynamic properties for jira:issueContext: a lozenge with the same verdict the workflow gate uses. */
+/** Dynamic properties for jira:issueContext: a lozenge with the same verdict the workflow gate uses (read only). */
 export async function contextStatus(payload) {
   try {
-    const { verdict } = await decideIssue(payload.extension.issue.id);
+    const { verdict } = (await assessIssue(payload.extension.issue.id)).decision;
     return CONTEXT_STATUS[verdict] ? { status: { type: 'lozenge', value: CONTEXT_STATUS[verdict] } } : {};
   } catch (error) {
     console.error(`Asset Gate context status failed: ${error.message}`);
@@ -197,12 +216,16 @@ export async function getAssetReport(payload) {
     const key = issueKeyFrom(payload);
     if (!key) return { error: 'Provide the Jira issue key (for example ART-12).' };
     const visible = await assertCanSeeIssue(key);
-    const issue = await getIssueAttachments(visible.id);
-    const results = issue.property?.results ?? {};
-    const assets = issue.attachments.filter((a) => isGltfName(a.filename));
+    const assessment = await assessIssue(visible.id);
+    const { issue, assets, reports, fingerprint, decision } = assessment;
     if (!assets.length) return { issueKey: issue.key, gate: 'none', message: 'This issue has no .glb or .gltf attachments.' };
-    const views = await Promise.all(assets.map(async (a) => agentAssetView(a.id, results[a.id] ?? { s: 'pending', f: a.filename }, await getReport(issue.id, a.id))));
-    return { issueKey: issue.key, gate: issue.property?.gate ?? 'pending', assets: views, budget: (await getBudget(issue.projectId)).preset };
+    await syncMissing(assessment);
+    // Only current, app-owned reports are shown; anything else is reported as still being checked.
+    const views = assets.map((a) => {
+      const report = reports.get(a.id);
+      return agentAssetView(a.id, { s: 'pending', f: a.filename }, isCurrentReport(report, fingerprint) ? report : null);
+    });
+    return { issueKey: issue.key, gate: decision.verdict, assets: views, budget: (await getBudget(issue.projectId)).preset };
   });
 }
 

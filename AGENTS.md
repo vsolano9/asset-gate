@@ -1,29 +1,23 @@
 # Asset Gate
 
-Codegeist 2026 entry (Atlassian Forge, Devpost). It is a 3D asset QA gate for Jira: every `.glb`/`.gltf` attached to a work item is validated with the Khronos glTF validator and checked against a per-project budget (triangles, textures, materials, draw calls, file size, normals/UVs, real-world scale). The issue panel shows the verdict and a three.js preview that highlights the failing meshes. A Jira workflow validator blocks transitions until assets pass. The Rovo agent "Tech Art Reviewer" and the `rovo:mcp` tools read the reports.
+Updated: 2026-12-02
 
-- Deadline: **2026-12-22 12:00 PT (21:00 CET)**. Target: Specialized Industries category + Best Agents bonus (`rovo:mcp` also present for the MCP bonus).
+## Purpose and status
+
+Codegeist 2026 entry (Atlassian Forge, Devpost): a 3D asset QA gate for Jira. Every `.glb`/`.gltf` attached to a work item is validated with the Khronos glTF validator and checked against a per-project budget (triangles, textures, materials, draw calls, file size, normals/UVs, embedded resources, real-world scale). The panel shows the verdict and a three.js preview that highlights the failing meshes. A workflow validator (a Forge function over the app's own reports) blocks transitions until assets pass. The Rovo agent "Tech Art Reviewer" and the `rovo:mcp` tools read the reports.
+
+- Deadline: **2026-12-22 12:00 PT (21:00 CET)**. Target: Specialized Industries category plus the Best Agents bonus (`rovo:mcp` is also present for the MCP bonus).
 - Go/no-go research: `D:/Work/_research/2026-12-02-codegeist-2026-go-no-go/README.md`.
 - AI use is disclosed honestly in the submission (Victor's hard gate). Never hide it.
+- Victor submits on Devpost himself; agents prepare everything else (`docs/submission.md`).
 
-## Status (2026-12-02)
+## Where things are
 
-- Working end to end on the dev site: attachment trigger -> queue -> validation -> issue property + KVS report -> issue panel and auto-shown `jira:issueContext` sidebar (lozenge Ready/Blocked/Checking). Validator expression verified on ART-1/2/3 via `/rest/api/3/expression/evaluate`. Rovo agent answered correctly on ART-1.
-- Demo data: `node scripts/make-demo-assets.mjs` builds 8 GLBs from Victor's own game models into `D:/Work/_local/asset-gate-demo` (cm-scale curator, 300k-tri generated lectern, 6-material van, 228-draw-call kit, workbench without normals, plus passing assets). Attached to ART-4..ART-9; verdicts as designed.
-- Registered on Devpost (solo, 2026-12-02).
-- Workflow gate live on ART's "Done" transition (id 41), added through `POST /rest/api/3/workflows/update` with rule `forge:expression-validator` (parameters `key` = the extension ARI from `/rest/api/3/workflows/capabilities`, `config` = `{}`). Verified: ART-4 refused with Asset Gate's message, ART-9 allowed; fix loop (delete bad file -> gate none -> attach fix -> pass -> Done) verified on a scratch item, since deleted.
-- Settings page verified (save persists, reset restores). Production deployed; distribution "Sharing with anyone" (Jira), app renamed "Asset Gate"; public repo https://github.com/vsolano9/asset-gate (history rewritten to the GitHub noreply email before the first push). README, PRIVACY.md, LICENSE, demo/ assets, skills/asset-gate/SKILL.md, docs/submission.md (Devpost draft).
-- MCP verified 2026-12-02: tools exposed in admin.atlassian.com (site > Connected apps > Asset Gate > Tools: Enabled); endpoint `https://mcp.atlassian.com/forge/77bad5bd-c977-48fb-a8ca-d1c13bfdb4a9`; an SDK client via `mcp-remote@0.16.6` listed `get-asset-report_development`, `revalidate-assets_development`, `get-asset-budget_development`, `find-blocked-assets_development` and returned ART-5's real report. Tool names carry the environment suffix.
-- JQL: `assetGate = fail`, `assetGateFailing > 0`, `assetGateAssets > 0` (jira:entityProperty). New action `find-blocked-assets` (asUser JQL search).
-- Site now runs the **production** install (dev uninstalled 2026-12-02); the workflow validator points at the production extension ARI. MCP tools are enabled for the production installation too; a fresh client listed the four tools without an environment suffix and returned ART-5's report.
-- Demo video: `D:/Work/_local/asset-gate-video/out/asset-gate-demo.mp4` (103.9 s, 1080p30, -14.3 LUFS, sha256 `2928d00d...b447339`; rebuild with `python -X utf8 tools/build.py` then `tools/render-parallel.sh 6`), published Public on @TheChosenVictor as `https://youtu.be/fIPWNZCGWhw` after two independent reviews (superseded private uploads deleted). Sources: `film.html`, `timeline.json`, `vo/`, `shots/`, `tools/render.mjs`, `tools/render-parallel.sh` in that folder (kept out of the public repo).
-- Open: Devpost submission (Victor submits).
-
-## Demo video (Victor delegated all choices, 2026-12-02)
-
-- Under 5 minutes, screen capture of the real dev site, following the storyboard: problem, cm-scale Curator blocked then fixed, other faults, workflow gate refusing Done, Tech Art Reviewer answer, budget presets, Runs on Atlassian.
-- Voice: ElevenLabs AI voiceover with captions, labelled as AI in the video and description. Upload public on Victor's YouTube channel (skills `video-production`, `youtube-studio-upload`, `record-motion`). No third-party music or trademarks beyond Atlassian's own product UI.
-- Planned for about Dec 15-19, after the live workflow gate and the production share link.
+- `manifest.yml`: modules (attachment and work-item-deleted trigger, `asset-sync` queue, issue panel, `jira:issueContext` sidebar, project settings page, function workflow validator, `jira:entityProperty` JQL aliases, Rovo agent, four actions, `rovo:mcp`), CSP, `app.rovo` metadata.
+- `src/index.js`: entry points. `src/lib/`: `gltf-inspect.js` (pure glTF inspection), `budgets.js` (presets, checks, input validation), `analyze.js` (report, error report, `fitReport`), `sync.js` (per-issue sync), `gate.js` (workflow and sidebar decision), `store.js` (KVS), `jira.js`, `access.js`, `agent.js`.
+- `static/app/src/`: Custom UI (React 19, three.js 0.187 with bundled Draco/meshopt/KTX2 decoders). `scripts/panel-harness/`: the real UI on a mocked Forge bridge for local checks in light and dark themes.
+- `test/`: node:test suites (`npm test`). `demo/`: sample GLBs (not MIT). `docs/submission.md`: Devpost draft and links. `docs/images/`: README screenshots and GIF.
+- Demo video sources live outside the repo in `D:/Work/_local/asset-gate-video` (`film.html`, `timeline.json`, `vo/`, `live/`, `tools/`).
 
 ## Commands
 
@@ -33,20 +27,46 @@ All Forge commands go through `scripts/forge.sh`. It uses the portable Node 24 a
 npm test                                   # unit tests (node:test; tests and src are ESM .js)
 npm --prefix static/app run build          # build the Custom UI before every deploy
 scripts/forge.sh lint
-scripts/forge.sh deploy --non-interactive -e development
-scripts/forge.sh install --non-interactive --upgrade --site one-atlas-pacv.atlassian.net --product jira --environment development
-scripts/forge.sh logs -e development --since 15m
+scripts/forge.sh deploy --non-interactive -e production
+scripts/forge.sh install --non-interactive --upgrade --site one-atlas-pacv.atlassian.net --product jira --environment production
+scripts/forge.sh logs -e production --since 15m
 ```
 
-- Dev site: `https://one-atlas-pacv.atlassian.net` (Victor's free Codegeist developer site, expires 2027-03-02). Demo project `ART` (Game Art Pipeline, company-managed).
-- Developer Space "Solano Technical"; app id `77bad5bd-c977-48fb-a8ca-d1c13bfdb4a9`.
-- Test the workflow validator expression without a transition through `POST /rest/api/3/expression/evaluate` with `{"expression": ..., "context": {"issue": {"key": "ART-1"}}}`.
+- Site: `https://one-atlas-pacv.atlassian.net` (Victor's free Codegeist developer site, expires 2027-03-02), demo project `ART` (Game Art Pipeline, company-managed). It runs the **production** install; the development install was removed.
+- Developer Space "Solano Technical"; app id `77bad5bd-c977-48fb-a8ca-d1c13bfdb4a9`; production environment id `6c2ebc48-cbbc-4a44-9319-9845b5cdae02`.
+- Test the workflow gate with a REST transition: `POST /rest/api/3/issue/<key>/transitions` with `{"transition":{"id":"41"}}` (ART's Done) returns 400 with Asset Gate's message when blocked and 204 when allowed.
+- Demo assets: `node scripts/make-demo-assets.mjs` writes the GLBs to `D:/Work/_local/asset-gate-demo`; compressed test files (Draco, meshopt, KTX2) are in its `compressed/` folder.
 
 ## Guardrails
 
 - `package.json` must not set `"type": "module"`. With it, the Forge bundler imports CJS defaults as namespace objects and `new Resolver()` / `new Queue()` throw "is not a constructor".
-- Jira expressions have no `String.endsWith`; use `slice(-4)`.
-- Function keys must not collide with other module keys (hence the `-fn` suffix). Action descriptions must be 255 characters or fewer.
-- The issue property `asset-gate` (`{gate, results: {attachmentId: {s, f}}}`) is the contract with the workflow validator expression. Change both together.
+- Function keys must not collide with other module keys (hence the `-fn` suffix). Action descriptions must be 255 characters or fewer. Quote CSP values in YAML (`'blob:'` otherwise parses as a mapping).
+- Only Asset Gate's KVS reports (`report:<issueId>:<attachmentId>`, report version 6) decide the workflow gate and the sidebar lozenge (`src/lib/gate.js`). The issue property `asset-gate` (`{gate, results: {attachmentId: {s, f}}}`) feeds JQL and Rovo listings only, because users with Edit permission can overwrite it.
+- Every report must fit the 240 KiB KVS value limit (`fitReport`), and every failure must store an error report so nothing re-analyzes in a loop.
+- Write repo files with LF endings. Python `open(..., 'w')` on Windows writes CRLF; pass `newline=''`.
 - The app is "Runs on Atlassian" eligible (no egress). Keep it that way: no external fetches, no CDN decoders.
 - `$0` spend: the Developer Space has no payment method. Stay inside the Forge free usage tier.
+- Never commit or keep the Jira session cookies used for headless capture.
+
+## Current state
+
+- Commit `e4d97bd` fixes the independent code review and is deployed to production as v3.0.0 (a major version, because the unused `read:jira-user` scope was removed). Its blocker was failed analyses looping; it also closes a hole where editing the issue property faked a pass.
+- The workflow validator is now `function: validate-transition-fn`. Jira still lists it under rule key `forge:expression-validator` with the same extension ARI, so ART's Done rule kept working without being re-added.
+- Verified on production 2026-12-02:
+  - The gate refuses a forged "pass" property, still-pending files and failing files, and allows passing ones (scratch ART-12, since deleted). The work-item-deleted trigger removed ART-12's 3 reports.
+  - Saving the budget re-queued all 7 work items with assets.
+  - Draco, meshopt and KTX2 previews render inside Jira.
+  - MCP tools are enabled for the production installation in admin.atlassian.com and answered from an external client.
+  - The app avatar is set in the Developer Console.
+- Tests: `npm test` runs the backend and pure UI-logic suites.
+- Demo items: ART-4..ART-9 (fixed curator, lectern, van, kit, workbench, passing assets), ART-11 and ART-13 (cm-scale curator; ART-13 is the live take: Blocked about 10.5 s after the attachment, Done refused).
+- Demo video: the first public cut is https://youtu.be/fIPWNZCGWhw. A recut with the live recording is in progress in `D:/Work/_local/asset-gate-video`.
+- Open: Devpost submission (Victor submits).
+
+## Docs
+
+- `README.md`: features, install steps for judges, how it works, limits, AI disclosure.
+- `docs/submission.md`: Devpost text, links and disclosure.
+- `PRIVACY.md`: data handled and retention.
+- `scripts/panel-harness/README.md`: running the UI outside Jira.
+- `skills/asset-gate/SKILL.md`: how a coding agent uses the MCP tools.

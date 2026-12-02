@@ -3,7 +3,8 @@
  * Khronos validation, inspection facts, budget checks and a verdict.
  */
 import { validateBytes } from 'gltf-validator';
-import { inspectGltf, readGltfJson, ktx2ImageSizes, GltfFormatError } from './gltf-inspect.js';
+import { inspectGltf, readGltfJson, GltfFormatError } from './gltf-inspect.js';
+import { readGlbBinary, ktx2ImageSizes } from './gltf-buffers.js';
 import { runChecks, verdict } from './budgets.js';
 
 export const REPORT_VERSION = 6;
@@ -56,9 +57,11 @@ export async function analyzeAsset(bytes, budget, meta = {}) {
 
   let inspection;
   let gltf;
+  let binary;
   try {
     gltf = readGltfJson(bytes);
-    inspection = inspectGltf(gltf);
+    binary = readGlbBinary(bytes);
+    inspection = inspectGltf(gltf, binary);
   } catch (error) {
     // Any malformed structure (truncated GLB, null entries, wrong types) is a failing report, never a crash.
     const reason = error instanceof GltfFormatError ? error.message : `malformed glTF structure (${error?.message ?? error})`;
@@ -69,7 +72,7 @@ export async function analyzeAsset(bytes, budget, meta = {}) {
     .filter((r) => r.image && /^\/images\/\d+$/.test(r.pointer ?? ''))
     .map((r) => ({ index: Number(r.pointer.split('/')[2]), width: r.image.width ?? null, height: r.image.height ?? null, mimeType: r.mimeType ?? null }));
   // The validator decodes PNG and JPEG only; KTX2 sizes come from the KTX2 header.
-  const images = [...decoded, ...ktx2ImageSizes(gltf, bytes).filter((k) => !decoded.some((d) => d.index === k.index))].sort((a, b) => a.index - b.index);
+  const images = [...decoded, ...ktx2ImageSizes(gltf, binary).filter((k) => !decoded.some((d) => d.index === k.index))].sort((a, b) => a.index - b.index);
 
   const checks = runChecks({ inspection, images, fileBytes: bytes.byteLength, validator }, budget);
   return {
@@ -107,13 +110,18 @@ function heaviestMeshes(meshes) {
     .map(({ index, name, triangles, vertices, instances }) => ({ index, name, triangles, vertices, instances }));
 }
 
+/** A transient error (download failure) is retried automatically after this delay. */
+export const ERROR_RETRY_MS = 2 * 60 * 1000;
+
 /**
- * Report for a file Asset Gate could not analyze (download or storage failure).
- * Status "error" fails the gate and is shown with its message; it is stored like
- * any report so the asset is never re-analyzed in a loop. Re-check retries it.
+ * Report for a file Asset Gate could not analyze. Status "error" fails the gate
+ * and is shown with its message; it is stored like any report so the asset is
+ * never re-analyzed in a loop. Re-check retries it at once; a transient error
+ * (`retryAt`) also becomes stale on its own after ERROR_RETRY_MS.
  */
-export function errorReport(file, budget, message) {
+export function errorReport(file, budget, message, { transient = false, now = Date.now() } = {}) {
   return {
+    ...(transient ? { retryAt: new Date(now + ERROR_RETRY_MS).toISOString() } : {}),
     version: REPORT_VERSION,
     filename: file.filename ?? null,
     fileBytes: file.size ?? null,
@@ -130,12 +138,13 @@ export function errorReport(file, budget, message) {
 }
 
 const byteSize = (value) => Buffer.byteLength(JSON.stringify(value));
+const listHead = (value, n) => (Array.isArray(value) ? value.slice(0, n) : []);
 
 function trimParts(check, keep = 5) {
-  const more = (check.partsMore ?? 0) + Math.max(0, check.parts.length - keep);
+  const more = (check.partsMore ?? 0) + Math.max(0, listHead(check.parts, Infinity).length - keep);
   const { partsMore, ...rest } = check;
   void partsMore;
-  return { ...rest, parts: check.parts.slice(0, keep), ...(more ? { partsMore: more } : {}) };
+  return { ...rest, parts: listHead(check.parts, keep), ...(more ? { partsMore: more } : {}) };
 }
 
 /**
@@ -149,7 +158,7 @@ export function fitReport(report, maxBytes = MAX_REPORT_BYTES) {
     validator: { ...report.validator, messages: (report.validator?.messages ?? []).slice(0, 5) },
     meshes: (report.meshes ?? []).slice(0, 20),
     checks: (report.checks ?? []).map(trimParts),
-    stats: report.stats && { ...report.stats, images: report.stats.images.slice(0, 20), extensionsUsed: report.stats.extensionsUsed.slice(0, 20) },
+    stats: report.stats && { ...report.stats, images: listHead(report.stats.images, 20), extensionsUsed: listHead(report.stats.extensionsUsed, 20) },
     trimmed: true,
   };
   return byteSize(trimmed) <= maxBytes ? trimmed : null;

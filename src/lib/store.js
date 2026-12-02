@@ -26,15 +26,30 @@ export async function deleteReport(issueId, attachmentId) {
   await kvs.delete(legacyReportKey(attachmentId)).catch(() => {});
 }
 
+/** Every stored report key of an issue, collected across pages before anything is deleted. */
+async function reportKeys(issueId) {
+  const keys = [];
+  let cursor;
+  do {
+    let query = kvs.query().where('key', WhereConditions.beginsWith(reportPrefix(issueId))).limit(100);
+    if (cursor) query = query.cursor(cursor);
+    const page = await query.getMany();
+    keys.push(...page.results.map((r) => r.key));
+    cursor = page.results.length ? page.nextCursor : undefined;
+  } while (cursor);
+  return keys;
+}
+
+/** Attachment ids that have a stored report on an issue. */
+export async function listReportIds(issueId) {
+  return (await reportKeys(issueId)).map((key) => key.slice(reportPrefix(issueId).length));
+}
+
 /** Deletes every report of an issue (the issue itself was deleted). Returns the count. */
 export async function deleteIssueReports(issueId) {
-  let deleted = 0;
-  for (;;) {
-    const page = await kvs.query().where('key', WhereConditions.beginsWith(reportPrefix(issueId))).limit(100).getMany();
-    for (const { key } of page.results) await kvs.delete(key);
-    deleted += page.results.length;
-    if (!page.nextCursor || !page.results.length) return deleted;
-  }
+  const keys = await reportKeys(issueId);
+  for (const key of keys) await kvs.delete(key);
+  return keys.length;
 }
 
 /** Stored overrides for a project (raw, unresolved). */

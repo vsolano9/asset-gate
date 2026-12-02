@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inspectGltf, readGltfJson, accessorRange } from '../src/lib/gltf-inspect.js';
+import { readAccessor } from '../src/lib/gltf-buffers.js';
 import { analyzeAsset, fitReport, errorReport, MAX_REPORT_BYTES, REPORT_VERSION } from '../src/lib/analyze.js';
 import { runChecks, resolveBudget, parseBudgetInput, MAX_PARTS } from '../src/lib/budgets.js';
 import { budgetFingerprint } from '../src/lib/sync.js';
@@ -47,6 +48,53 @@ test('EXT_mesh_gpu_instancing multiplies triangles, keeps one draw call and grow
   assert.equal(facts.drawCalls, 1);
   assert.deepEqual(facts.bounds.size, [100, 1, 10]);
   assert.equal(facts.meshes[0].instances, 1000);
+});
+
+/** A data-URI buffer holding float32 values, with one accessor per [type, values] entry. */
+function withFloatAccessors(gltf, entries) {
+  const floats = entries.flatMap(([, values]) => values.flat());
+  const buffer = Buffer.from(new Float32Array(floats).buffer);
+  gltf.buffers = [{ byteLength: buffer.length, uri: `data:application/octet-stream;base64,${buffer.toString('base64')}` }];
+  gltf.bufferViews = [];
+  let offset = 0;
+  return entries.map(([type, values]) => {
+    const size = values.flat().length * 4;
+    gltf.bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: size });
+    gltf.accessors.push({ bufferView: gltf.bufferViews.length - 1, componentType: 5126, count: values.length, type });
+    offset += size;
+    return gltf.accessors.length - 1;
+  });
+}
+
+test('GPU instancing uses the real per-instance transforms', () => {
+  // A 100 m mesh drawn at 1 % scale (really 1 m) twice, 10 m apart, without accessor min/max.
+  const gltf = { ...triangleMesh([0, 0, 0], [100, 100, 100]), scenes: [{ nodes: [0] }] };
+  const [t, s] = withFloatAccessors(gltf, [['VEC3', [[0, 0, 0], [10, 0, 0]]], ['VEC3', [[0.01, 0.01, 0.01], [0.01, 0.01, 0.01]]]]);
+  gltf.nodes = [{ mesh: 0, extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: t, SCALE: s } } } }];
+  assert.deepEqual(readAccessor(gltf, t, null), [[0, 0, 0], [10, 0, 0]]);
+  const facts = inspectGltf(gltf);
+  assert.deepEqual(facts.bounds.size.map((v) => Number(v.toFixed(3))), [11, 1, 1]);
+  assert.equal(facts.meshes[0].drawCalls, 1);
+});
+
+test('draw-call fixes blame meshes by draw calls, not by instance count', () => {
+  const gltf = { ...triangleMesh([0, 0, 0], [1, 1, 1]), scenes: [{ nodes: [0, 1, 2, 3] }] };
+  gltf.meshes.push({ name: 'rock', primitives: [{ attributes: { POSITION: 0, NORMAL: 0, TEXCOORD_0: 0 } }] });
+  gltf.meshes[0].name = 'grass';
+  gltf.accessors.push({ count: 1000, min: [0, 0, 0], max: [10, 0, 10], componentType: 5126, type: 'VEC3' });
+  gltf.nodes = [{ mesh: 0, extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 1 } } } }, { mesh: 1 }, { mesh: 1 }, { mesh: 1 }];
+  const c = check(checksFor(gltf, resolveBudget({ maxDrawCalls: 2 })), 'drawCalls');
+  assert.equal(c.actual, '4');
+  assert.equal(c.parts[0].name, 'rock');
+  assert.match(c.fix, /rock \(3\), grass \(1\)/);
+});
+
+test('a non-array extensionsUsed and an oversized report never crash', async () => {
+  const meshes = Array.from({ length: 300 }, (_, i) => ({ name: `m${i}_${'n'.repeat(1000)}`, primitives: [{ attributes: { POSITION: 0 } }] }));
+  const gltf = { asset: { version: '2.0' }, extensionsUsed: {}, accessors: [{ count: 3, min: [0, 0, 0], max: [1, 1, 1] }], meshes, nodes: meshes.map((_, i) => ({ mesh: i })) };
+  const report = await analyzeAsset(Buffer.from(JSON.stringify(gltf)), web, { filename: 'odd.gltf' });
+  assert.deepEqual(report.stats.extensionsUsed, []);
+  assert.ok(fitReport(report));
 });
 
 test('materials of meshes that are not in the scene do not count', () => {

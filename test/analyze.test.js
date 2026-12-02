@@ -54,10 +54,12 @@ test('garbage bytes produce a failing report, not a crash', async () => {
   assert.ok(report.validator.errors > 0);
 });
 
-test('resolveBudget ignores out-of-range overrides and unknown presets', () => {
-  const b = resolveBudget({ preset: 'nope', maxTriangles: -5, maxTextureSize: '1024', requireUVs: false });
+test('resolveBudget clamps out-of-range overrides and ignores unknown presets', () => {
+  const b = resolveBudget({ preset: 'nope', maxTriangles: -5, maxTextureSize: '1024', requireUVs: false, maxFileMB: 150 });
   assert.equal(b.preset, 'web');
-  assert.equal(b.maxTriangles, 50000);
+  assert.equal(b.maxTriangles, 1);
+  assert.equal(b.maxFileMB, 100, 'an override saved before the 100 MB cap is clamped, not dropped');
+  assert.equal(resolveBudget({ preset: 'constructor' }).preset, 'web');
   assert.equal(b.maxTextureSize, 1024);
   assert.equal(b.requireUVs, false);
 });

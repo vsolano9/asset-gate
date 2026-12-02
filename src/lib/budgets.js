@@ -68,14 +68,16 @@ export const BUDGET_FLAGS = {
   requirePowerOfTwo: 'Require power-of-two textures',
 };
 
-/** Merges a stored budget over its preset and rejects out-of-range values. */
+const isPreset = (key) => typeof key === 'string' && Object.hasOwn(PRESETS, key);
+
+/** Merges a stored budget over its preset; out-of-range values are clamped to the field's range. */
 export function resolveBudget(stored = {}) {
-  const presetKey = PRESETS[stored.preset] ? stored.preset : DEFAULT_PRESET;
+  const presetKey = isPreset(stored.preset) ? stored.preset : DEFAULT_PRESET;
   const budget = { ...PRESETS[presetKey], preset: presetKey };
   for (const [field, spec] of Object.entries(BUDGET_FIELDS)) {
     const value = Number(stored[field]);
-    if (stored[field] !== undefined && stored[field] !== '' && Number.isFinite(value) && value >= spec.min && value <= spec.max) {
-      budget[field] = value;
+    if (stored[field] !== undefined && stored[field] !== null && stored[field] !== '' && Number.isFinite(value)) {
+      budget[field] = Math.min(spec.max, Math.max(spec.min, value));
     }
   }
   for (const flag of Object.keys(BUDGET_FLAGS)) {
@@ -93,7 +95,7 @@ export function parseBudgetInput(input = {}) {
   const stored = {};
   const errors = {};
   if (input.preset !== undefined) {
-    if (PRESETS[input.preset]) stored.preset = input.preset;
+    if (isPreset(input.preset)) stored.preset = input.preset;
     else errors.preset = 'Unknown preset.';
   }
   for (const [field, spec] of Object.entries(BUDGET_FIELDS)) {
@@ -194,8 +196,8 @@ export function runChecks(facts, budget) {
         : null,
   });
 
-  // Draw calls: each primitive of each mesh instance is one draw call.
-  const drawCallsOf = (m) => m.primitives.length * m.instances;
+  // Draw calls: one per primitive per node (a GPU-instanced node draws all its copies in one call).
+  const drawCallsOf = (m) => m.drawCalls ?? m.primitives.length * m.instances;
   const overDraws = inspection.drawCalls > budget.maxDrawCalls;
   const byDraws = inspection.meshes.filter((m) => drawCallsOf(m) > 0).sort((a, b) => drawCallsOf(b) - drawCallsOf(a));
   add({

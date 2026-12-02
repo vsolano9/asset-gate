@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { syncIssue, summarize } from '../src/lib/sync.js';
+import { syncIssue, summarize, isCurrentReport, budgetFingerprint } from '../src/lib/sync.js';
 import { resolveBudget } from '../src/lib/budgets.js';
 import { makeCubeGlb } from './fixtures.js';
 
@@ -16,6 +16,7 @@ function fakeDeps(attachments, files, { budget = {}, property = null } = {}) {
     getReport: async (_issueId, id) => reports.get(id) ?? null,
     saveReport: async (_issueId, id, r) => { if (deps.failSave) throw new Error('storage down'); reports.set(id, r); },
     deleteReport: async (_issueId, id) => reports.delete(id),
+    listReportIds: async () => [...reports.keys()],
     setProperty: async (_id, value) => { prop = value; calls.setProperty.push(value); },
     log: () => {},
   };
@@ -48,6 +49,14 @@ test('second sync reuses reports; budget change re-analyzes', async () => {
   assert.equal(out.summary.gate, 'fail');
 });
 
+test('orphan reports are found in storage, not in the editable property', async () => {
+  const { deps, reports } = fakeDeps([att('1', 'a.glb')], { '1': makeCubeGlb() }, { property: { results: {} } });
+  reports.set('77', { version: 6, status: 'pass' });
+  await syncIssue(deps, '100');
+  assert.ok(!reports.has('77'));
+  assert.ok(reports.has('1'));
+});
+
 test('removed attachments drop out; no assets means gate none', async () => {
   const { deps, reports, prop } = fakeDeps([att('1', 'a.glb')], { '1': makeCubeGlb() });
   await syncIssue(deps, '100');
@@ -63,12 +72,16 @@ test('download failure stores an error report, fails the gate and is not retried
   await syncIssue(deps, '100');
   assert.deepEqual(prop().results['9'], { s: 'error', f: 'missing.glb' });
   assert.equal(prop().gate, 'fail');
-  assert.equal(reports.get('9').status, 'error');
-  assert.match(reports.get('9').error, /could not be downloaded or analyzed \(gone\)/);
+  const report = reports.get('9');
+  assert.equal(report.status, 'error');
+  assert.match(report.error, /could not be downloaded \(gone\)/);
   await syncIssue(deps, '100');
-  assert.equal(calls.download, 1, 'a stored error report is current, so a plain sync does not download again');
+  assert.equal(calls.download, 1, 'a fresh error report is current, so a plain sync does not download again');
+  const fp = budgetFingerprint(resolveBudget({}));
+  assert.ok(isCurrentReport(report, fp, Date.parse(report.retryAt) - 1000));
+  assert.ok(!isCurrentReport(report, fp, Date.parse(report.retryAt) + 1000), 'a download failure becomes stale and is retried on its own');
   await syncIssue(deps, '100', { force: true });
-  assert.equal(calls.download, 2, 'Re-check retries it');
+  assert.equal(calls.download, 2, 'Re-check retries it at once');
 });
 
 test('a truncated GLB becomes a failing report instead of an exception', async () => {

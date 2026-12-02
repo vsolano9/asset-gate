@@ -11,6 +11,12 @@ Game and 3D teams track art in Jira, but broken exports usually surface only whe
 - **Budgets per project.** Presets for Web/three.js, Mobile, and PC/console, with per-field overrides.
 - **Runs on Atlassian.** No external calls: validation, storage and the viewer's Draco/meshopt/KTX2 decoders all run inside Forge.
 
+![A .glb attached in Jira: Asset Gate shows Checking, then Blocked (live recording, real time)](docs/images/live-attach-blocked.gif)
+
+| Blocked report with the 3D preview | Workflow gate refusing *Done* | Meshopt + KTX2 asset, failing mesh highlighted |
+| --- | --- | --- |
+| ![Asset Gate panel: blocked, 186 m tall curator next to a 1.8 m person](docs/images/panel-blocked.png) | ![Jira toast: Transition failed. Asset Gate: curator_v1_export.glb did not pass the asset budget](docs/images/transition-refused.png) | ![Preview of a meshopt and KTX2 compressed workbench with the mesh missing normals highlighted](docs/images/ktx2-meshopt-preview.png) |
+
 ## Install (judges and testers)
 
 1. Open the installation link from the Devpost submission and install Asset Gate on a Jira Cloud site.
@@ -42,8 +48,9 @@ Jira attachment created/deleted ──► trigger ──► async queue (one job
 ## Limits
 
 - Files are analyzed up to 100 MB. A `.gltf` must embed its buffers and images (data URIs); attachments are single files, so anything external fails the *Self-contained file* check. Export `.glb` when in doubt.
-- The issue property `asset-gate` powers JQL and the sidebar lozenge. Users who can edit a work item can also edit its properties, so the property is informational; the workflow gate does not trust it.
-- A forced re-check is limited to one per work item every 30 seconds.
+- The issue property `asset-gate` powers JQL (`assetGate = fail`) and the Rovo project listing. Users who can edit a work item can also edit its properties, so the property is informational: the workflow gate, the sidebar status and the asset report read only Asset Gate's own stored reports.
+- A forced re-check is limited to one per work item every 30 seconds. A failed download is retried automatically after about two minutes.
+- GPU-instanced meshes (`EXT_mesh_gpu_instancing`) are measured from their real per-instance transforms; for sparse or very large instance data (over 200,000 instances) the size is approximated from the accessor ranges.
 
 ## Develop
 

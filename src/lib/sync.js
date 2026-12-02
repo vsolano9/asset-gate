@@ -24,13 +24,17 @@ export function budgetFingerprint(budget) {
   return JSON.stringify(Object.keys(budget).sort().map((k) => [k, budget[k]]));
 }
 
-/** True when a stored report was made by this version of Asset Gate under this budget. */
-export function isCurrentReport(report, fingerprint) {
-  return Boolean(report) && report.version === REPORT_VERSION && report.budgetFingerprint === fingerprint;
+/**
+ * True when a stored report was made by this version of Asset Gate under this
+ * budget and is not a transient error that is due for a retry.
+ */
+export function isCurrentReport(report, fingerprint, now = Date.now()) {
+  if (!report || report.version !== REPORT_VERSION || report.budgetFingerprint !== fingerprint) return false;
+  return !(report.retryAt && now >= Date.parse(report.retryAt));
 }
 
 /**
- * @param {object} deps { getIssue, download, getBudget, getReport, saveReport, deleteReport, setProperty, log }
+ * @param {object} deps { getIssue, download, getBudget, getReport, saveReport, deleteReport, listReportIds, setProperty, log }
  *   Reports are addressed by (issueId, attachmentId).
  * @param {string} issueId
  * @param {{force?: boolean}} options force re-analysis of every asset
@@ -40,11 +44,9 @@ export async function syncIssue(deps, issueId, { force = false } = {}) {
   const budget = await deps.getBudget(issue.projectId);
   const fingerprint = budgetFingerprint(budget);
   const assets = issue.attachments.filter((a) => isGltfName(a.filename));
-  const previous = issue.property?.results ?? {};
-
-  // Reports of attachments that no longer exist are deleted.
+  // Reports of attachments that no longer exist are deleted (read from storage, not the editable property).
   const currentIds = new Set(assets.map((a) => a.id));
-  for (const id of Object.keys(previous)) {
+  for (const id of await deps.listReportIds(issue.id)) {
     if (!currentIds.has(id)) await deps.deleteReport(issue.id, id);
   }
 
@@ -74,24 +76,36 @@ export async function syncIssue(deps, issueId, { force = false } = {}) {
   return { issueKey: issue.key, analyzed: todo.length, summary };
 }
 
-/** Downloads and analyzes one attachment; any failure becomes an error report. */
+/**
+ * Downloads and analyzes one attachment; any failure becomes an error report.
+ * A failed download is transient (retried automatically); a failure on the
+ * bytes themselves would repeat, so it waits for a Re-check.
+ */
 async function checkAsset(deps, asset, budget) {
   if (asset.size > MAX_ANALYZE_BYTES) return tooLargeReport(asset, budget);
+  let bytes;
   try {
-    return await analyzeAsset(await deps.download(asset.id), budget, { filename: asset.filename });
+    bytes = await deps.download(asset.id);
+  } catch (error) {
+    deps.log?.(`Asset Gate: download of ${asset.filename} (${asset.id}) failed: ${error.message}`);
+    return errorReport(asset, budget, `The file could not be downloaded (${error.message}). Asset Gate retries in a few minutes.`, { transient: true });
+  }
+  try {
+    return await analyzeAsset(bytes, budget, { filename: asset.filename });
   } catch (error) {
     deps.log?.(`Asset Gate: analysis of ${asset.filename} (${asset.id}) failed: ${error.message}`);
-    return errorReport(asset, budget, `The file could not be downloaded or analyzed (${error.message}).`);
+    return errorReport(asset, budget, `The file could not be analyzed (${error.message}).`);
   }
 }
 
 /**
  * Saves a report (trimmed to fit storage) and returns the status to publish.
- * If even an error report cannot be saved the status is "error" and the next
- * sync retries; that only happens when storage itself is failing.
+ * A report that cannot be trimmed is replaced by a small error report. If even
+ * that cannot be saved the status is "error" and the next sync retries; that
+ * only happens when storage itself is failing.
  */
 async function storeReport(deps, issueId, asset, report, budget) {
-  const fitted = fitReport(report) ?? Object.assign(errorReport(asset, budget, 'The analysis report is too large to store.'), pick(report));
+  const fitted = trimmedOrError(report, asset, budget);
   try {
     await deps.saveReport(issueId, asset.id, fitted);
     return fitted.status;
@@ -99,6 +113,16 @@ async function storeReport(deps, issueId, asset, report, budget) {
     deps.log?.(`Asset Gate: saving the report of ${asset.filename} (${asset.id}) failed: ${error.message}`);
     return 'error';
   }
+}
+
+function trimmedOrError(report, asset, budget) {
+  let fitted = null;
+  try {
+    fitted = fitReport(report);
+  } catch {
+    fitted = null;
+  }
+  return fitted ?? Object.assign(errorReport(asset, budget, 'The analysis report is too large or malformed to store.'), pick(report));
 }
 
 const pick = ({ budgetFingerprint, attachmentId, issueKey }) => ({ budgetFingerprint, attachmentId, issueKey });
