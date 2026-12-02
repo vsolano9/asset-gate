@@ -15,7 +15,9 @@ Codegeist 2026 entry (Atlassian Forge, Devpost). It is a 3D asset QA gate for Ji
 - Settings page verified (save persists, reset restores). Production deployed; distribution "Sharing with anyone" (Jira), app renamed "Asset Gate"; public repo https://github.com/vsolano9/asset-gate (history rewritten to the GitHub noreply email before the first push). README, PRIVACY.md, LICENSE, demo/ assets, skills/asset-gate/SKILL.md, docs/submission.md (Devpost draft).
 - MCP verified 2026-12-02: tools exposed in admin.atlassian.com (site > Connected apps > Asset Gate > Tools: Enabled); endpoint `https://mcp.atlassian.com/forge/77bad5bd-c977-48fb-a8ca-d1c13bfdb4a9`; an SDK client via `mcp-remote@0.16.6` listed `get-asset-report_development`, `revalidate-assets_development`, `get-asset-budget_development`, `find-blocked-assets_development` and returned ART-5's real report. Tool names carry the environment suffix.
 - JQL: `assetGate = fail`, `assetGateFailing > 0`, `assetGateAssets > 0` (jira:entityProperty). New action `find-blocked-assets` (asUser JQL search).
-- Open: video, final production redeploy, Devpost submission (Victor submits).
+- Site now runs the **production** install (dev uninstalled 2026-12-02); the workflow validator points at the production extension ARI. MCP tools were enabled for the old dev installation only.
+- Demo video: `D:/Work/_local/asset-gate-video/out/asset-gate-demo.mp4` (105.1 s, 1080p30, -14.2 LUFS, sha256 `bc4fa502...61d5c1`), uploaded to @TheChosenVictor as `https://youtu.be/_WOkD2Cemqg` (private until review; Codegeist needs it public). Sources: `film.html`, `timeline.json`, `vo/`, `shots/`, `tools/render.mjs`, `tools/render-parallel.sh` in that folder (kept out of the public repo).
+- Open: Devpost submission (Victor submits).
 
 ## Demo video (Victor delegated all choices, 2026-12-02)
 
