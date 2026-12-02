@@ -9,7 +9,7 @@ Codegeist 2026 entry (Atlassian Forge, Devpost): a 3D asset QA gate for Jira. Ev
 - Deadline: **2026-12-22 12:00 PT (21:00 CET)**. Target: Specialized Industries category plus the Best Agents bonus (`rovo:mcp` is also present for the MCP bonus).
 - Go/no-go research: `D:/Work/_research/2026-12-02-codegeist-2026-go-no-go/README.md`.
 - AI use is disclosed honestly in the submission (Victor's hard gate). Never hide it.
-- Victor submits on Devpost himself; agents prepare everything else (`docs/submission.md`).
+- Submitted on Devpost on 2026-12-02 at Victor's request (https://devpost.com/software/asset-gate, submission 1331337). It stays editable until the deadline; keep the Devpost page, `docs/submission.md` and the video in step with any change.
 
 ## Where things are
 
@@ -64,7 +64,7 @@ scripts/forge.sh logs -e production --since 15m
 - Tests: `npm test` runs the backend and pure UI-logic suites.
 - Demo items: ART-4..ART-9 (fixed curator, lectern, van, kit, workbench, passing assets), ART-11 and ART-13 (cm-scale curator; ART-13 is the live take: Blocked about 10.5 s after the attachment, Done refused).
 - Demo video (Public): https://youtu.be/ztxAUSCBYc8 (106.8 s, -14.3 LUFS, SHA-256 `c5e874d3...0a26`, AI label on, independent review: 0 must-fix, 0 should-fix). Earlier cuts `fIPWNZCGWhw` and `JVVh2sLxuoE` are private. Sources and the live take are in `D:/Work/_local/asset-gate-video`: `python -X utf8 tools/build.py` (two-pass mix, music stretched by whole bars), then `bash tools/render-parallel.sh 6`. Gallery images and the YouTube thumbnail are in its `gallery/` folder.
-- Open: Devpost submission (Victor submits).
+- Devpost: SUBMITTED 2026-12-02. Category Apps for Specialized Industries, bonus Best app with Atlassian MCP (chosen over Best Agents: the MCP track is new and less crowded; in 2025, 5 of the 6 Best Rovo winners were also podium winners). The survey answers "A lot" (skills) and "Likely" (use Forge again) were the agent's picks; Victor can change them until the deadline.
 
 ## Docs
 
