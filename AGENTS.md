@@ -21,6 +21,8 @@ Codegeist 2026 entry (Atlassian Forge, Devpost): a 3D asset QA gate for Jira. Ev
 
 ## Commands
 
+- Verify: `npm test && npm --prefix static/app run build && scripts/forge.sh lint`
+
 All Forge commands go through `scripts/forge.sh`. It uses the portable Node 24 at `D:/Work/_tools/node24` (Forge refuses the system Node 26) and reads credentials from `~/.config/forge-codegeist/{email,token}`. The API token expires 2027-01-31.
 
 ```bash
