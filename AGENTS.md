@@ -12,7 +12,8 @@ Codegeist 2026 entry (Atlassian Forge, Devpost). It is a 3D asset QA gate for Ji
 - Demo data: `node scripts/make-demo-assets.mjs` builds 8 GLBs from Victor's own game models into `D:/Work/_local/asset-gate-demo` (cm-scale curator, 300k-tri generated lectern, 6-material van, 228-draw-call kit, workbench without normals, plus passing assets). Attached to ART-4..ART-9; verdicts as designed.
 - Registered on Devpost (solo, 2026-12-02).
 - Workflow gate live on ART's "Done" transition (id 41), added through `POST /rest/api/3/workflows/update` with rule `forge:expression-validator` (parameters `key` = the extension ARI from `/rest/api/3/workflows/capabilities`, `config` = `{}`). Verified: ART-4 refused with Asset Gate's message, ART-9 allowed; fix loop (delete bad file -> gate none -> attach fix -> pass -> Done) verified on a scratch item, since deleted.
-- Open: MCP third-party client check + `skill.md`, Settings page check, production deploy + share link + judge instructions, README, video, Devpost text.
+- Settings page verified (save persists, reset restores). Production deployed; distribution "Sharing with anyone" (Jira), app renamed "Asset Gate"; public repo https://github.com/vsolano9/asset-gate (history rewritten to the GitHub noreply email before the first push). README, PRIVACY.md, LICENSE, demo/ assets, skills/asset-gate/SKILL.md, docs/submission.md (Devpost draft).
+- Open: MCP third-party client check (needs admin enabling external MCP), panel polish, video, final production redeploy, Devpost submission.
 
 ## Demo video (Victor delegated all choices, 2026-12-02)
 
