@@ -12,9 +12,10 @@ function fakeDeps(attachments, files, { budget = {}, property = null } = {}) {
     getIssue: async () => ({ id: '100', key: 'ART-1', projectId: '10000', attachments, property: prop }),
     getBudget: async () => resolveBudget(budget),
     download: async (id) => { calls.download++; if (!files[id]) throw new Error('gone'); return files[id]; },
-    getReport: async (id) => reports.get(id) ?? null,
-    saveReport: async (id, r) => reports.set(id, r),
-    deleteReport: async (id) => reports.delete(id),
+    // Reports are addressed by (issueId, attachmentId); the map is keyed by attachment id.
+    getReport: async (_issueId, id) => reports.get(id) ?? null,
+    saveReport: async (_issueId, id, r) => { if (deps.failSave) throw new Error('storage down'); reports.set(id, r); },
+    deleteReport: async (_issueId, id) => reports.delete(id),
     setProperty: async (_id, value) => { prop = value; calls.setProperty.push(value); },
     log: () => {},
   };
@@ -57,11 +58,32 @@ test('removed attachments drop out; no assets means gate none', async () => {
   assert.ok(!reports.has('1'));
 });
 
-test('download failure marks the asset error and fails the gate', async () => {
-  const { deps, prop } = fakeDeps([att('9', 'missing.glb')], {});
+test('download failure stores an error report, fails the gate and is not retried in a loop', async () => {
+  const { deps, prop, reports, calls } = fakeDeps([att('9', 'missing.glb')], {});
   await syncIssue(deps, '100');
   assert.deepEqual(prop().results['9'], { s: 'error', f: 'missing.glb' });
   assert.equal(prop().gate, 'fail');
+  assert.equal(reports.get('9').status, 'error');
+  assert.match(reports.get('9').error, /could not be downloaded or analyzed \(gone\)/);
+  await syncIssue(deps, '100');
+  assert.equal(calls.download, 1, 'a stored error report is current, so a plain sync does not download again');
+  await syncIssue(deps, '100', { force: true });
+  assert.equal(calls.download, 2, 'Re-check retries it');
+});
+
+test('a truncated GLB becomes a failing report instead of an exception', async () => {
+  const truncated = makeCubeGlb().subarray(0, 12);
+  const { deps, prop, reports } = fakeDeps([att('4', 'broken.glb')], { '4': truncated });
+  await syncIssue(deps, '100');
+  assert.equal(prop().results['4'].s, 'fail');
+  assert.equal(reports.get('4').checks[0].id, 'format');
+});
+
+test('a report that cannot be saved publishes error', async () => {
+  const { deps, prop } = fakeDeps([att('1', 'a.glb')], { '1': makeCubeGlb() });
+  deps.failSave = true;
+  await syncIssue(deps, '100');
+  assert.equal(prop().results['1'].s, 'error');
 });
 
 test('oversized files are not downloaded', async () => {

@@ -7,7 +7,7 @@ Asset Gate is an Atlassian Forge app for Jira, published by Victor Solano (Solan
 ## What the app processes
 
 - **3D files attached to Jira work items** (`.glb` and `.gltf`). The app downloads these attachments inside Atlassian's Forge platform to validate them. The files are not copied anywhere else and are not kept after the check.
-- **Validation reports.** For each checked attachment, the app stores a technical report (triangle counts, texture sizes, validator messages, the budget used) in Forge storage on your Atlassian site. It also stores a short summary as a Jira issue property, so your workflow rules can read it.
+- **Validation reports.** For each checked attachment, the app stores a technical report (triangle counts, texture sizes, validator messages, the budget used) in Forge storage on your Atlassian site. It also stores a short summary (verdict and file names) as a Jira issue property, so JQL searches can find blocked work items.
 - **Project budgets** that project administrators set, stored in Forge storage.
 
 ## What the app does not do
@@ -18,7 +18,7 @@ Asset Gate is an Atlassian Forge app for Jira, published by Victor Solano (Solan
 
 ## Retention and deletion
 
-When an attachment is deleted, its report is deleted the next time the work item is synced. Uninstalling the app removes its Forge storage according to Atlassian's Forge data lifecycle. The issue property remains on work items until you delete those items.
+When an attachment is deleted, its report is deleted by the sync that the deletion triggers. When a work item is deleted, all of its reports are deleted. Uninstalling the app removes its Forge storage according to Atlassian's Forge data lifecycle. The issue property remains on work items until you delete those items.
 
 ## Contact
 

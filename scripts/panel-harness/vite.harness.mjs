@@ -8,5 +8,5 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   resolve: { alias: { '@forge/bridge': `${here}bridge-mock.js` } },
-  build: { outDir: `${here}dist`, emptyOutDir: true },
+  build: { outDir: `${here}dist`, emptyOutDir: true, chunkSizeWarningLimit: 1500 },
 });

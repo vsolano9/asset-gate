@@ -4,9 +4,9 @@
 
 Game and 3D teams track art in Jira, but broken exports usually surface only when they reach the build: a character exported in centimetres (186 m tall), a raw generated model with 300,000 triangles, textures that blow the memory budget, meshes without normals. Asset Gate catches them the moment the file is attached.
 
-- **Automatic validation.** Every `.glb`/`.gltf` attached to a work item is checked with the official [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator) and against the project's asset budget: triangles, draw calls, materials, texture resolution and power-of-two sizes, file size, normals, UVs, and real-world scale in metres.
+- **Automatic validation.** Every `.glb`/`.gltf` attached to a work item is checked with the official [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator) and against the project's asset budget: triangles, draw calls, materials, texture resolution and power-of-two sizes, file size, normals, UVs, embedded resources, and real-world scale in metres.
 - **See the problem.** The work item shows Ready / Blocked / Checking. The panel lists every check with its value, limit and a concrete fix. A 3D preview highlights the meshes behind the selected failure and stands a 1.8 m person next to the asset, so scale mistakes are obvious.
-- **Gate the workflow.** Add the *Asset Gate – 3D assets pass budget* validator to a transition (for example to *Done*), and Jira refuses the move until every 3D attachment passes.
+- **Gate the workflow.** Add the *Asset Gate – 3D assets pass budget* validator to a transition (for example to *Done*), and Jira refuses the move until every 3D attachment passes. The validator reads only Asset Gate's own reports in Forge storage, so editing the work item cannot fake a pass.
 - **Ask the Tech Art Reviewer.** A Rovo agent reads the reports, explains failures in plain language, orders fixes by impact and can re-check assets. The same actions are exposed as MCP tools through the `rovo:mcp` module.
 - **Budgets per project.** Presets for Web/three.js, Mobile, and PC/console, with per-field overrides.
 - **Runs on Atlassian.** No external calls: validation, storage and the viewer's Draco/meshopt/KTX2 decoders all run inside Forge.
@@ -28,14 +28,22 @@ Jira attachment created/deleted ──► trigger ──► async queue (one job
                                                     │
                     report ► Forge KVS        summary ► Jira issue property "asset-gate"
                                                     │                     │
-                     issue panel / sidebar (Custom UI + three.js)   workflow validator (Jira expression)
+                     issue panel / sidebar (Custom UI + three.js)   JQL: assetGate = fail
+                     workflow validator (Forge function, reads the KVS reports)
                      Rovo agent + actions + rovo:mcp tools
 ```
 
-- `src/lib/gltf-inspect.js`: pure glTF/GLB inspection (world-space bounds, instanced triangle counts, draw calls, texture usage).
+- `src/lib/gltf-inspect.js`: pure glTF/GLB inspection (world-space bounds, instanced triangle counts including `EXT_mesh_gpu_instancing`, draw calls, texture usage including KTX2/WebP/AVIF, external resources).
 - `src/lib/budgets.js`: budget presets and the checks, each naming the meshes involved.
-- `src/lib/sync.js`: idempotent per-issue sync; re-checks when the budget changes.
+- `src/lib/sync.js`: idempotent per-issue sync. Saving a project budget re-queues every work item in the project that has 3D attachments.
+- `src/lib/gate.js`: the workflow gate decision (pending, failing or unreadable assets block the transition).
 - `static/app`: React + three.js Custom UI shared by the issue panel, the sidebar and the settings page.
+
+## Limits
+
+- Files are analyzed up to 100 MB. A `.gltf` must embed its buffers and images (data URIs); attachments are single files, so anything external fails the *Self-contained file* check. Export `.glb` when in doubt.
+- The issue property `asset-gate` powers JQL and the sidebar lozenge. Users who can edit a work item can also edit its properties, so the property is informational; the workflow gate does not trust it.
+- A forced re-check is limited to one per work item every 30 seconds.
 
 ## Develop
 

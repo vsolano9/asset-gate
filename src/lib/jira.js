@@ -36,7 +36,7 @@ export async function downloadAttachment(attachmentId) {
   return new Uint8Array(await res.arrayBuffer());
 }
 
-/** Writes the issue property Jira expressions (workflow validator, JQL) read. */
+/** Writes the summary issue property (indexed for JQL, read by the sidebar lozenge and Rovo listings). */
 export async function setIssueProperty(issueId, value) {
   await ok(
     await api.asApp().requestJira(route`/rest/api/3/issue/${issueId}/properties/${PROPERTY_KEY}`, {
@@ -46,11 +46,4 @@ export async function setIssueProperty(issueId, value) {
     }),
     `Writing property on issue ${issueId}`,
   );
-}
-
-/** Project id and key for a project key or id. */
-export async function getProject(projectIdOrKey) {
-  const res = await ok(await api.asApp().requestJira(route`/rest/api/3/project/${projectIdOrKey}`), `Reading project ${projectIdOrKey}`);
-  const project = await res.json();
-  return { id: project.id, key: project.key, name: project.name };
 }

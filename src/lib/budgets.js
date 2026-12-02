@@ -57,7 +57,7 @@ export const BUDGET_FIELDS = {
   maxTextureSize: { label: 'Max texture size (px)', min: 16, max: 16384 },
   maxMaterials: { label: 'Max materials', min: 1, max: 256 },
   maxDrawCalls: { label: 'Max draw calls', min: 1, max: 4096 },
-  maxFileMB: { label: 'Max file size (MB)', min: 0.1, max: 250 },
+  maxFileMB: { label: 'Max file size (MB)', min: 0.1, max: 100 },
   maxValidatorErrors: { label: 'Max glTF validator errors', min: 0, max: 1000 },
   minSizeM: { label: 'Min longest side (m)', min: 0, max: 10_000 },
   maxSizeM: { label: 'Max longest side (m)', min: 0.001, max: 100_000 },
@@ -85,10 +85,40 @@ export function resolveBudget(stored = {}) {
   return budget;
 }
 
+/**
+ * Validates budget settings from the settings form.
+ * @returns {{stored: object, errors: Object<string,string>}} stored overrides, and a message per invalid field
+ */
+export function parseBudgetInput(input = {}) {
+  const stored = {};
+  const errors = {};
+  if (input.preset !== undefined) {
+    if (PRESETS[input.preset]) stored.preset = input.preset;
+    else errors.preset = 'Unknown preset.';
+  }
+  for (const [field, spec] of Object.entries(BUDGET_FIELDS)) {
+    const raw = input[field];
+    if (raw === undefined || raw === null || raw === '') continue;
+    const value = Number(raw);
+    if (Number.isFinite(value) && value >= spec.min && value <= spec.max) stored[field] = value;
+    else errors[field] = `${spec.label} must be between ${spec.min.toLocaleString('en-US')} and ${spec.max.toLocaleString('en-US')}.`;
+  }
+  for (const flag of Object.keys(BUDGET_FLAGS)) {
+    if (typeof input[flag] === 'boolean') stored[flag] = input[flag];
+  }
+  const effective = { ...PRESETS[stored.preset ?? DEFAULT_PRESET], ...stored };
+  if (!errors.minSizeM && !errors.maxSizeM && effective.minSizeM >= effective.maxSizeM) {
+    errors.minSizeM = `Min longest side must be smaller than the max longest side (${effective.maxSizeM} m).`;
+  }
+  return { stored, errors };
+}
+
 const isPowerOfTwo = (n) => Number.isInteger(n) && n > 0 && (n & (n - 1)) === 0;
 const meshPart = (mesh, primitives) => ({ kind: 'mesh', index: mesh.index, name: mesh.name, ...(primitives ? { primitives } : {}) });
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const fmt = (n) => (Number.isInteger(n) ? n.toLocaleString('en-US') : n.toFixed(2));
+/** Checks list at most this many parts (plus a count of the rest) so reports stay small. */
+export const MAX_PARTS = 20;
 
 /** Extracts the mesh index from a validator JSON pointer such as /meshes/3/primitives/0. */
 export function meshFromPointer(pointer) {
@@ -100,12 +130,15 @@ export function meshFromPointer(pointer) {
  * Runs every budget check.
  * @param {object} facts { inspection, images: [{index,width,height,mimeType}], fileBytes, validator: {errors, warnings, messages} }
  * @param {object} budget resolved budget
- * @returns {Array<{id,label,status,actual,limit,parts,fix}>}
+ * @returns {Array<{id,label,status,actual,limit,parts,partsMore?,fix}>}
  */
 export function runChecks(facts, budget) {
   const { inspection, images = [], fileBytes, validator } = facts;
   const checks = [];
-  const add = (check) => checks.push({ parts: [], ...check });
+  const add = (check) => {
+    const parts = check.parts ?? [];
+    checks.push({ ...check, parts: parts.slice(0, MAX_PARTS), ...(parts.length > MAX_PARTS ? { partsMore: parts.length - MAX_PARTS } : {}) });
+  };
 
   // glTF validity (Khronos validator)
   const errorMessages = (validator?.messages ?? []).filter((m) => m.severity === 0);
@@ -117,6 +150,19 @@ export function runChecks(facts, budget) {
     limit: `≤ ${budget.maxValidatorErrors} errors`,
     parts: dedupeParts(errorMessages.map((m) => meshFromPointer(m.pointer)).filter((i) => i !== null).map((i) => inspection.meshes[i]).filter(Boolean).map((m) => meshPart(m))),
     fix: errorMessages.slice(0, 3).map((m) => `${m.code}: ${m.message}${m.pointer ? ` (${m.pointer})` : ''}`).join('\n') || null,
+  });
+
+  // Attachments are single files: external buffers or images can never be loaded.
+  const external = inspection.externalUris ?? [];
+  add({
+    id: 'selfContained',
+    label: 'Self-contained file',
+    status: external.length ? 'fail' : 'pass',
+    actual: external.length ? `${plural(external.length, 'external file', 'external files')}` : 'everything embedded',
+    limit: 'buffers and images embedded',
+    fix: external.length
+      ? `Export as glTF Binary (.glb) so buffers and textures are embedded. Referenced: ${external.slice(0, 5).join(', ')}${external.length > 5 ? ', …' : ''}.`
+      : null,
   });
 
   // File size
@@ -133,14 +179,19 @@ export function runChecks(facts, budget) {
   // Triangle budget: name the heaviest meshes when over
   const heaviest = [...inspection.meshes].filter((m) => m.instances > 0).sort((a, b) => b.triangles * b.instances - a.triangles * a.instances);
   const overTris = inspection.sceneTriangles > budget.maxTriangles;
+  const empty = inspection.sceneTriangles === 0;
   add({
     id: 'triangles',
     label: 'Triangle count',
-    status: overTris ? 'fail' : 'pass',
-    actual: fmt(inspection.sceneTriangles),
-    limit: `≤ ${fmt(budget.maxTriangles)}`,
+    status: overTris || empty ? 'fail' : 'pass',
+    actual: empty ? '0 (nothing to draw)' : fmt(inspection.sceneTriangles),
+    limit: empty ? 'at least 1' : `≤ ${fmt(budget.maxTriangles)}`,
     parts: overTris ? heaviest.slice(0, 5).map((m) => meshPart(m)) : [],
-    fix: overTris ? `Decimate the heaviest meshes: ${heaviest.slice(0, 3).map((m) => `${m.name} (${fmt(m.triangles * m.instances)})`).join(', ')}.` : null,
+    fix: overTris
+      ? `Decimate the heaviest meshes: ${heaviest.slice(0, 3).map((m) => `${m.name} (${fmt(m.triangles * m.instances)})`).join(', ')}.`
+      : empty
+        ? 'The scene draws no triangles. Export the meshes and make sure they are placed in the default scene.'
+        : null,
   });
 
   // Draw calls: each primitive of each mesh instance is one draw call.

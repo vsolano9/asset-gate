@@ -11,6 +11,7 @@ export function agentAssetView(attachmentId, entry, report) {
     attachmentId,
     file: report.filename,
     status: report.status,
+    ...(report.error ? { error: report.error } : {}),
     stats: report.stats && {
       triangles: report.stats.triangles,
       drawCalls: report.stats.drawCalls,
@@ -25,6 +26,7 @@ export function agentAssetView(attachmentId, entry, report) {
       actual: c.actual,
       limit: c.limit,
       parts: c.parts.map((p) => p.name),
+      ...(c.partsMore ? { moreParts: c.partsMore } : {}),
       fix: c.fix,
     })),
     validator: { errors: report.validator.errors, warnings: report.validator.warnings },

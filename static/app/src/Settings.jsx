@@ -1,15 +1,24 @@
 /**
  * Project settings page: choose a budget preset and override individual limits.
- * Saving requires project admin rights (checked again in the resolver).
+ * Values are checked here against the resolver's field definitions; saving requires
+ * project admin rights and the resolver validates again.
  */
-import React, { useEffect, useState } from 'react';
+import React, { Fragment, useEffect, useId, useState } from 'react';
 import { invoke } from '@forge/bridge';
+import { formatBudgetValue, toStoredBudget, validateBudgetForm } from './budgetForm.js';
+
+const savedText = (requeued) =>
+  requeued > 0 ? `Saved. Re-checking ${requeued} work item${requeued === 1 ? '' : 's'}.` : 'Saved.';
+
+const withoutKey = (object, key) => Object.fromEntries(Object.entries(object).filter(([k]) => k !== key));
 
 export default function Settings() {
   const [data, setData] = useState(null);
   const [form, setForm] = useState({});
-  const [message, setMessage] = useState(null);
+  const [serverErrors, setServerErrors] = useState({});
+  const [message, setMessage] = useState(null); // { kind: 'ok' | 'error', text, budget? }
   const [saving, setSaving] = useState(false);
+  const idPrefix = useId();
 
   useEffect(() => {
     invoke('getBudgetSettings')
@@ -24,16 +33,33 @@ export default function Settings() {
 
   const preset = data.presets[form.preset] ? form.preset : data.budget.preset;
   const base = data.presets[preset];
-  const set = (field, value) => setForm((f) => ({ ...f, [field]: value }));
+  const errors = { ...serverErrors, ...validateBudgetForm(form, data.fields, base) };
+  const fieldErrors = Object.keys(errors).filter((key) => key in data.fields);
+  const otherErrors = Object.entries(errors).filter(([key]) => !(key in data.fields)).map(([, text]) => text);
+
+  const edit = (field, value) => {
+    setForm((f) => ({ ...f, [field]: value }));
+    setServerErrors((current) => withoutKey(current, field)); // an edited value awaits the next save's verdict
+  };
+  const startOver = (nextPreset) => {
+    setForm({ preset: nextPreset });
+    setServerErrors({});
+  };
 
   const save = async () => {
     setSaving(true);
     setMessage(null);
     try {
-      const out = await invoke('saveBudgetSettings', { stored: { ...form, preset } });
+      const out = await invoke('saveBudgetSettings', { stored: toStoredBudget({ ...form, preset }, data.fields) });
+      if (out?.ok === false) {
+        setServerErrors(out.errors ?? {});
+        setMessage({ kind: 'error', text: 'Not saved.' });
+        return;
+      }
       setData((d) => ({ ...d, stored: out.stored, budget: out.budget }));
       setForm(out.stored);
-      setMessage({ kind: 'ok', text: 'Budget saved. Assets are re-checked against it the next time their work item is opened or re-checked.' });
+      setServerErrors({});
+      setMessage({ kind: 'ok', text: savedText(out.requeued ?? 0), budget: out.budget });
     } catch (e) {
       setMessage({ kind: 'error', text: e.message ?? String(e) });
     } finally {
@@ -51,7 +77,7 @@ export default function Settings() {
       </p>
       <label className="field">
         <span>Preset</span>
-        <select value={preset} onChange={(e) => setForm({ preset: e.target.value })}>
+        <select value={preset} onChange={(e) => startOver(e.target.value)}>
           {Object.entries(data.presets).map(([key, p]) => (
             <option key={key} value={key}>{p.label}</option>
           ))}
@@ -59,32 +85,84 @@ export default function Settings() {
       </label>
       <div className="grid">
         {Object.entries(data.fields).map(([field, spec]) => (
-          <label className="field" key={field}>
-            <span>{spec.label}</span>
-            <input
-              type="number"
-              min={spec.min}
-              max={spec.max}
-              step="any"
-              placeholder={String(base[field])}
-              value={form[field] ?? ''}
-              onChange={(e) => set(field, e.target.value === '' ? undefined : e.target.value)}
-            />
-          </label>
+          <BudgetField
+            key={field}
+            id={`${idPrefix}-${field}`}
+            label={spec.label}
+            placeholder={formatBudgetValue(base[field])}
+            value={form[field] ?? ''}
+            error={errors[field]}
+            onChange={(value) => edit(field, value)}
+          />
         ))}
       </div>
       <div className="flags">
         {Object.entries(data.flags).map(([flag, label]) => (
           <label key={flag} className="flag">
-            <input type="checkbox" checked={form[flag] ?? base[flag]} onChange={(e) => set(flag, e.target.checked)} /> {label}
+            <input type="checkbox" checked={form[flag] ?? base[flag]} onChange={(e) => edit(flag, e.target.checked)} /> {label}
           </label>
         ))}
       </div>
       <div className="actions">
-        <button className="btn primary" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save budget'}</button>
-        <button className="btn" disabled={saving} onClick={() => setForm({ preset })}>Reset to preset</button>
+        <button type="button" className="btn primary" disabled={saving || Object.keys(errors).length > 0} onClick={save}>
+          {saving ? 'Saving…' : 'Save budget'}
+        </button>
+        <button type="button" className="btn" disabled={saving} onClick={() => startOver(preset)}>Reset to preset</button>
+        {fieldErrors.length > 0 && <span className="field-error">Fix {fieldErrors.length === 1 ? 'the highlighted value' : `${fieldErrors.length} highlighted values`} to save.</span>}
       </div>
-      {message && <div className={`notice ${message.kind}`}>{message.text}</div>}
+      {otherErrors.map((text) => <div key={text} className="notice error">{text}</div>)}
+      {/* Always rendered so screen readers announce each new message. */}
+      <div role="status">
+        {message && (
+          <div className={`notice ${message.kind}`}>
+            {message.text}
+            {message.budget && <EffectiveBudget budget={message.budget} data={data} />}
+          </div>
+        )}
+      </div>
     </div>
+  );
+}
+
+function BudgetField({ id, label, placeholder, value, error, onChange }) {
+  const errorId = `${id}-error`;
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        placeholder={placeholder}
+        value={value}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {error && <span id={errorId} className="field-error">{error}</span>}
+    </div>
+  );
+}
+
+/** The budget the checks now use: the preset with the project's overrides applied. */
+function EffectiveBudget({ budget, data }) {
+  return (
+    <dl className="budget-summary">
+      <dt>Preset</dt>
+      <dd>{data.presets[budget.preset]?.label ?? budget.preset}</dd>
+      {Object.entries(data.fields).map(([field, spec]) => (
+        <Fragment key={field}>
+          <dt>{spec.label}</dt>
+          <dd>{formatBudgetValue(budget[field])}</dd>
+        </Fragment>
+      ))}
+      {Object.entries(data.flags).map(([flag, label]) => (
+        <Fragment key={flag}>
+          <dt>{label}</dt>
+          <dd>{budget[flag] ? 'Yes' : 'No'}</dd>
+        </Fragment>
+      ))}
+    </dl>
   );
 }
