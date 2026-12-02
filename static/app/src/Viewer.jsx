@@ -194,7 +194,7 @@ export default function Viewer({ attachmentId, highlightMeshes, onMeshes }) {
     const state = stateRef.current;
     if (!state || status !== 'ready') return;
     // Each target is { index, primitives? }: a whole mesh, or only some of its primitives.
-    const targets = new Map((highlightMeshes ?? []).map((t) => [t.index, t.primitives ?? null]));
+    const targets = new Map((highlightMeshes ?? []).map((t) => [t.index, Array.isArray(t.primitives) ? t.primitives : null]));
     for (const [index, meshes] of state.byMeshIndex) {
       for (const mesh of meshes) {
         const original = mesh.userData.originalMaterial;
