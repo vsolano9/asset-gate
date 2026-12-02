@@ -1,0 +1,259 @@
+/**
+ * Asset budgets and the checks that compare an inspected asset against them.
+ * Pure functions: input is the inspection plus validator facts, output is a list
+ * of checks with the parts of the model that caused each failure.
+ */
+
+export const PRESETS = {
+  web: {
+    label: 'Web / three.js',
+    maxTriangles: 50000,
+    maxTextureSize: 2048,
+    maxMaterials: 4,
+    maxDrawCalls: 16,
+    maxFileMB: 10,
+    requireNormals: true,
+    requireUVs: true,
+    requirePowerOfTwo: true,
+    maxValidatorErrors: 0,
+    minSizeM: 0.01,
+    maxSizeM: 50,
+  },
+  mobile: {
+    label: 'Mobile game',
+    maxTriangles: 20000,
+    maxTextureSize: 1024,
+    maxMaterials: 2,
+    maxDrawCalls: 8,
+    maxFileMB: 5,
+    requireNormals: true,
+    requireUVs: true,
+    requirePowerOfTwo: true,
+    maxValidatorErrors: 0,
+    minSizeM: 0.01,
+    maxSizeM: 50,
+  },
+  desktop: {
+    label: 'PC / console',
+    maxTriangles: 150000,
+    maxTextureSize: 4096,
+    maxMaterials: 8,
+    maxDrawCalls: 32,
+    maxFileMB: 60,
+    requireNormals: true,
+    requireUVs: true,
+    requirePowerOfTwo: false,
+    maxValidatorErrors: 0,
+    minSizeM: 0.01,
+    maxSizeM: 200,
+  },
+};
+
+export const DEFAULT_PRESET = 'web';
+
+/** Numeric budget fields, with the bounds the settings form accepts. */
+export const BUDGET_FIELDS = {
+  maxTriangles: { label: 'Max triangles (scene)', min: 1, max: 10_000_000 },
+  maxTextureSize: { label: 'Max texture size (px)', min: 16, max: 16384 },
+  maxMaterials: { label: 'Max materials', min: 1, max: 256 },
+  maxDrawCalls: { label: 'Max draw calls', min: 1, max: 4096 },
+  maxFileMB: { label: 'Max file size (MB)', min: 0.1, max: 250 },
+  maxValidatorErrors: { label: 'Max glTF validator errors', min: 0, max: 1000 },
+  minSizeM: { label: 'Min longest side (m)', min: 0, max: 10_000 },
+  maxSizeM: { label: 'Max longest side (m)', min: 0.001, max: 100_000 },
+};
+export const BUDGET_FLAGS = {
+  requireNormals: 'Require normals',
+  requireUVs: 'Require UVs (TEXCOORD_0)',
+  requirePowerOfTwo: 'Require power-of-two textures',
+};
+
+/** Merges a stored budget over its preset and rejects out-of-range values. */
+export function resolveBudget(stored = {}) {
+  const presetKey = PRESETS[stored.preset] ? stored.preset : DEFAULT_PRESET;
+  const budget = { ...PRESETS[presetKey], preset: presetKey };
+  for (const [field, spec] of Object.entries(BUDGET_FIELDS)) {
+    const value = Number(stored[field]);
+    if (stored[field] !== undefined && stored[field] !== '' && Number.isFinite(value) && value >= spec.min && value <= spec.max) {
+      budget[field] = value;
+    }
+  }
+  for (const flag of Object.keys(BUDGET_FLAGS)) {
+    if (typeof stored[flag] === 'boolean') budget[flag] = stored[flag];
+  }
+  if (budget.minSizeM > budget.maxSizeM) budget.minSizeM = 0;
+  return budget;
+}
+
+const isPowerOfTwo = (n) => Number.isInteger(n) && n > 0 && (n & (n - 1)) === 0;
+const meshPart = (mesh) => ({ kind: 'mesh', index: mesh.index, name: mesh.name });
+const fmt = (n) => (Number.isInteger(n) ? n.toLocaleString('en-US') : n.toFixed(2));
+
+/** Extracts the mesh index from a validator JSON pointer such as /meshes/3/primitives/0. */
+export function meshFromPointer(pointer) {
+  const match = /^\/meshes\/(\d+)/.exec(pointer ?? '');
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * Runs every budget check.
+ * @param {object} facts { inspection, images: [{index,width,height,mimeType}], fileBytes, validator: {errors, warnings, messages} }
+ * @param {object} budget resolved budget
+ * @returns {Array<{id,label,status,actual,limit,parts,fix}>}
+ */
+export function runChecks(facts, budget) {
+  const { inspection, images = [], fileBytes, validator } = facts;
+  const checks = [];
+  const add = (check) => checks.push({ parts: [], ...check });
+
+  // glTF validity (Khronos validator)
+  const errorMessages = (validator?.messages ?? []).filter((m) => m.severity === 0);
+  add({
+    id: 'validator',
+    label: 'Valid glTF 2.0 (Khronos validator)',
+    status: validator.errors <= budget.maxValidatorErrors ? 'pass' : 'fail',
+    actual: `${validator.errors} errors, ${validator.warnings} warnings`,
+    limit: `≤ ${budget.maxValidatorErrors} errors`,
+    parts: dedupeParts(errorMessages.map((m) => meshFromPointer(m.pointer)).filter((i) => i !== null).map((i) => inspection.meshes[i]).filter(Boolean).map(meshPart)),
+    fix: errorMessages.slice(0, 3).map((m) => `${m.code}: ${m.message}${m.pointer ? ` (${m.pointer})` : ''}`).join('\n') || null,
+  });
+
+  // File size
+  const fileMB = fileBytes / 1e6;
+  add({
+    id: 'fileSize',
+    label: 'File size',
+    status: fileMB <= budget.maxFileMB ? 'pass' : 'fail',
+    actual: `${fileMB.toFixed(2)} MB`,
+    limit: `≤ ${fmt(budget.maxFileMB)} MB`,
+    fix: fileMB > budget.maxFileMB ? 'Compress textures (KTX2/WebP) or meshes (Draco/meshopt), or split the asset.' : null,
+  });
+
+  // Triangle budget: name the heaviest meshes when over
+  const heaviest = [...inspection.meshes].filter((m) => m.instances > 0).sort((a, b) => b.triangles * b.instances - a.triangles * a.instances);
+  const overTris = inspection.sceneTriangles > budget.maxTriangles;
+  add({
+    id: 'triangles',
+    label: 'Triangle count',
+    status: overTris ? 'fail' : 'pass',
+    actual: fmt(inspection.sceneTriangles),
+    limit: `≤ ${fmt(budget.maxTriangles)}`,
+    parts: overTris ? heaviest.slice(0, 5).map(meshPart) : [],
+    fix: overTris ? `Decimate the heaviest meshes: ${heaviest.slice(0, 3).map((m) => `${m.name} (${fmt(m.triangles * m.instances)})`).join(', ')}.` : null,
+  });
+
+  // Draw calls
+  add({
+    id: 'drawCalls',
+    label: 'Draw calls',
+    status: inspection.drawCalls <= budget.maxDrawCalls ? 'pass' : 'fail',
+    actual: fmt(inspection.drawCalls),
+    limit: `≤ ${fmt(budget.maxDrawCalls)}`,
+    fix: inspection.drawCalls > budget.maxDrawCalls ? 'Merge meshes that share a material, or atlas materials.' : null,
+  });
+
+  // Materials
+  const overMaterials = inspection.materialCount > budget.maxMaterials;
+  add({
+    id: 'materials',
+    label: 'Materials',
+    status: overMaterials ? 'fail' : 'pass',
+    actual: fmt(inspection.materialCount),
+    limit: `≤ ${fmt(budget.maxMaterials)}`,
+    fix: overMaterials ? 'Atlas textures and merge materials.' : null,
+  });
+
+  // Textures: size and power-of-two, attributed to the meshes that use them
+  const meshesUsingImage = (imageIndex) => {
+    const materials = inspection.textureUsage[imageIndex] ?? [];
+    return inspection.meshes.filter((m) => m.primitives.some((p) => materials.includes(p.material)));
+  };
+  const oversized = images.filter((img) => Math.max(img.width ?? 0, img.height ?? 0) > budget.maxTextureSize);
+  add({
+    id: 'textureSize',
+    label: 'Texture resolution',
+    status: oversized.length ? 'fail' : 'pass',
+    actual: images.length ? `max ${Math.max(...images.map((i) => Math.max(i.width ?? 0, i.height ?? 0)))} px over ${images.length} images` : 'no images',
+    limit: `≤ ${budget.maxTextureSize} px`,
+    parts: dedupeParts(oversized.flatMap((img) => meshesUsingImage(img.index)).map(meshPart)),
+    fix: oversized.length ? `Downscale: ${oversized.map((i) => `${inspection.images[i.index]?.name ?? `image ${i.index}`} (${i.width}×${i.height})`).join(', ')}.` : null,
+  });
+  if (budget.requirePowerOfTwo) {
+    const npot = images.filter((img) => img.width && img.height && !(isPowerOfTwo(img.width) && isPowerOfTwo(img.height)));
+    add({
+      id: 'powerOfTwo',
+      label: 'Power-of-two textures',
+      status: npot.length ? 'fail' : 'pass',
+      actual: npot.length ? `${npot.length} non-power-of-two` : 'all power-of-two',
+      limit: 'width and height 2^n',
+      parts: dedupeParts(npot.flatMap((img) => meshesUsingImage(img.index)).map(meshPart)),
+      fix: npot.length ? `Resize to power-of-two: ${npot.map((i) => `${inspection.images[i.index]?.name ?? `image ${i.index}`} (${i.width}×${i.height})`).join(', ')}.` : null,
+    });
+  }
+
+  // Attributes
+  const missing = (key) => inspection.meshes.filter((m) => m.instances > 0 && m.primitives.some((p) => p.triangles > 0 && !p[key]));
+  if (budget.requireNormals) {
+    const noNormals = missing('hasNormals');
+    add({
+      id: 'normals',
+      label: 'Normals present',
+      status: noNormals.length ? 'fail' : 'pass',
+      actual: noNormals.length ? `${noNormals.length} meshes without normals` : 'all meshes',
+      limit: 'every triangle mesh',
+      parts: noNormals.map(meshPart),
+      fix: noNormals.length ? 'Export with normals (Blender: glTF export, Geometry > Normals).' : null,
+    });
+  }
+  if (budget.requireUVs) {
+    const noUVs = missing('hasUVs');
+    add({
+      id: 'uvs',
+      label: 'UVs present',
+      status: noUVs.length ? 'fail' : 'pass',
+      actual: noUVs.length ? `${noUVs.length} meshes without UVs` : 'all meshes',
+      limit: 'every triangle mesh',
+      parts: noUVs.map(meshPart),
+      fix: noUVs.length ? 'Unwrap the listed meshes before export.' : null,
+    });
+  }
+
+  // Real-world scale: glTF units are metres, so a 180 m character means a cm/m mix-up.
+  const longest = inspection.bounds ? Math.max(...inspection.bounds.size) : 0;
+  const badScale = inspection.bounds && (longest < budget.minSizeM || longest > budget.maxSizeM);
+  add({
+    id: 'scale',
+    label: 'Real-world scale',
+    status: !inspection.bounds ? 'warn' : badScale ? 'fail' : 'pass',
+    actual: inspection.bounds ? `${inspection.bounds.size.map((v) => v.toFixed(2)).join(' × ')} m` : 'no geometry bounds',
+    limit: `longest side ${budget.minSizeM}–${budget.maxSizeM} m`,
+    fix: badScale ? scaleHint(longest, budget) : null,
+  });
+
+  return checks;
+}
+
+function scaleHint(longest, budget) {
+  if (longest > budget.maxSizeM && longest / 100 <= budget.maxSizeM && longest / 100 >= budget.minSizeM) {
+    return `Longest side is ${longest.toFixed(1)} m: probably exported in centimetres. Apply scale 0.01 or set export units to metres.`;
+  }
+  if (longest < budget.minSizeM && longest * 100 >= budget.minSizeM) {
+    return `Longest side is ${longest.toFixed(4)} m: probably exported with a 0.01 scale. Apply transforms and export in metres.`;
+  }
+  return `Longest side ${longest.toFixed(3)} m is outside ${budget.minSizeM}–${budget.maxSizeM} m. Check export units and applied scale.`;
+}
+
+function dedupeParts(parts) {
+  const seen = new Set();
+  return parts.filter((p) => {
+    const key = `${p.kind}:${p.index}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** The overall verdict: any failing check fails the asset. */
+export function verdict(checks) {
+  return checks.some((c) => c.status === 'fail') ? 'fail' : 'pass';
+}

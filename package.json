@@ -1,0 +1,20 @@
+{
+  "name": "asset-gate",
+  "version": "0.1.0",
+  "description": "Asset Gate: 3D asset (glTF/GLB) QA gate for Jira, built on Atlassian Forge.",
+  "main": "index.js",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "build:ui": "npm --prefix static/app run build",
+    "lint": "forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "8.5.1",
+    "@forge/events": "3.0.11",
+    "@forge/kvs": "2.1.3",
+    "@forge/resolver": "2.0.2",
+    "gltf-validator": "2.0.0-dev.3.10"
+  }
+}

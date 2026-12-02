@@ -1,0 +1,129 @@
+modules:
+  trigger:
+    - key: attachment-trigger
+      function: on-attachment-fn
+      events:
+        - avi:jira:created:attachment
+        - avi:jira:deleted:attachment
+  consumer:
+    - key: sync-consumer
+      queue: asset-sync
+      function: sync-consumer-fn
+  jira:issuePanel:
+    - key: asset-gate-panel
+      resource: app
+      resolver:
+        function: resolver-fn
+      render: default
+      title: Asset Gate
+      icon: resource:app;icon.svg
+      viewportSize: large
+  jira:projectSettingsPage:
+    - key: asset-gate-settings
+      resource: app
+      resolver:
+        function: resolver-fn
+      title: Asset Gate budget
+  jira:workflowValidator:
+    - key: asset-gate-validator
+      name: Asset Gate - 3D assets pass budget
+      description: Blocks the transition until every .glb/.gltf attachment on the work item has passed Asset Gate validation against the project budget.
+      projectTypes: ['company-managed', 'team-managed']
+      expression: >-
+        issue.attachments.filter(a => a.filename.toLowerCase().endsWith('.glb') || a.filename.toLowerCase().endsWith('.gltf')).length == 0
+        ? true
+        : (issue.properties['asset-gate'] == null
+          ? 'Asset Gate has not checked the 3D attachments yet. Open the Asset Gate panel, wait for the check, then try again.'
+          : (issue.attachments.filter(a => (a.filename.toLowerCase().endsWith('.glb') || a.filename.toLowerCase().endsWith('.gltf')) && (issue.properties['asset-gate'].results[a.id + ''] == null || issue.properties['asset-gate'].results[a.id + ''].s != 'pass')).length == 0
+            ? true
+            : 'Asset Gate: ' + issue.attachments.filter(a => (a.filename.toLowerCase().endsWith('.glb') || a.filename.toLowerCase().endsWith('.gltf')) && (issue.properties['asset-gate'].results[a.id + ''] == null || issue.properties['asset-gate'].results[a.id + ''].s != 'pass')).map(a => a.filename).join(', ') + ' did not pass the asset budget. See the Asset Gate panel for fixes.'))
+  rovo:agent:
+    - key: tech-art-reviewer
+      name: Tech Art Reviewer
+      description: Reviews 3D assets (glTF/GLB) attached to Jira work items against the project's asset budget and explains how to fix what fails.
+      icon: resource:app;icon.svg
+      prompt: resource:agent-prompt;prompt.txt
+      conversationStarters:
+        - Why did the 3D asset on this work item fail?
+        - Is this model ready for the build?
+        - What is our asset budget?
+        - Re-check the assets on this work item
+      actions:
+        - get-asset-report
+        - revalidate-assets
+        - get-asset-budget
+  rovo:mcp:
+    - key: asset-gate-mcp
+      name: Asset Gate
+      tools:
+        - get-asset-report
+        - revalidate-assets
+        - get-asset-budget
+  action:
+    - key: get-asset-report
+      name: Get 3D asset report
+      function: get-asset-report-fn
+      actionVerb: GET
+      description: Returns the Asset Gate report for the glTF/GLB attachments on a Jira work item - gate verdict, stats, and each failing check with the meshes involved and a fix.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key, for example ART-12. Optional when the conversation is opened from a work item.
+    - key: revalidate-assets
+      name: Re-check 3D assets
+      function: revalidate-assets-fn
+      actionVerb: TRIGGER
+      description: Queues a fresh Asset Gate validation of every glTF/GLB attachment on a Jira work item, for example after a new export or a budget change.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key, for example ART-12. Optional when the conversation is opened from a work item.
+    - key: get-asset-budget
+      name: Get asset budget
+      function: get-asset-budget-fn
+      actionVerb: GET
+      description: Returns the 3D asset budget a Jira project enforces - triangle, texture, material, draw call and file size limits and the allowed size range in metres.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example ART. Optional when the conversation is opened from a work item.
+  function:
+    - key: resolver-fn
+      handler: index.resolverHandler
+    - key: on-attachment-fn
+      handler: index.onAttachmentEvent
+    - key: sync-consumer-fn
+      handler: index.syncConsumer
+      timeoutSeconds: 300
+    - key: get-asset-report-fn
+      handler: index.getAssetReport
+    - key: revalidate-assets-fn
+      handler: index.revalidateAssets
+    - key: get-asset-budget-fn
+      handler: index.getAssetBudget
+resources:
+  - key: app
+    path: static/app/dist
+  - key: agent-prompt
+    path: resources/agent
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - storage:app
+  content:
+    styles:
+      - unsafe-inline
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 1024
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/77bad5bd-c977-48fb-a8ca-d1c13bfdb4a9
