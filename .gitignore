@@ -4,3 +4,4 @@ static/app/dist/
 .env
 *.log
 static/app/public/decoders/
+scripts/panel-harness/dist/
