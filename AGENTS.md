@@ -11,7 +11,8 @@ Codegeist 2026 entry (Atlassian Forge, Devpost). It is a 3D asset QA gate for Ji
 - Working end to end on the dev site: attachment trigger -> queue -> validation -> issue property + KVS report -> issue panel and auto-shown `jira:issueContext` sidebar (lozenge Ready/Blocked/Checking). Validator expression verified on ART-1/2/3 via `/rest/api/3/expression/evaluate`. Rovo agent answered correctly on ART-1.
 - Demo data: `node scripts/make-demo-assets.mjs` builds 8 GLBs from Victor's own game models into `D:/Work/_local/asset-gate-demo` (cm-scale curator, 300k-tri generated lectern, 6-material van, 228-draw-call kit, workbench without normals, plus passing assets). Attached to ART-4..ART-9; verdicts as designed.
 - Registered on Devpost (solo, 2026-12-02).
-- Open: workflow validator on a live ART transition, MCP third-party client check + `skill.md`, Settings page check, production deploy + share link + judge instructions, README, video, Devpost text.
+- Workflow gate live on ART's "Done" transition (id 41), added through `POST /rest/api/3/workflows/update` with rule `forge:expression-validator` (parameters `key` = the extension ARI from `/rest/api/3/workflows/capabilities`, `config` = `{}`). Verified: ART-4 refused with Asset Gate's message, ART-9 allowed; fix loop (delete bad file -> gate none -> attach fix -> pass -> Done) verified on a scratch item, since deleted.
+- Open: MCP third-party client check + `skill.md`, Settings page check, production deploy + share link + judge instructions, README, video, Devpost text.
 
 ## Demo video (Victor delegated all choices, 2026-12-02)
 
