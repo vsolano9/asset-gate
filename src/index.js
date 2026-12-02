@@ -49,6 +49,27 @@ export async function syncConsumer(event) {
   console.log(`Asset Gate synced ${result.issueKey}: ${result.analyzed} analyzed, gate ${result.summary.gate}`);
 }
 
+// ---------- Issue context status lozenge ----------
+
+const CONTEXT_STATUS = {
+  pass: { label: 'Ready', type: 'success' },
+  fail: { label: 'Blocked', type: 'removed' },
+  pending: { label: 'Checking', type: 'inprogress' },
+};
+
+/** Dynamic properties for jira:issueContext: a lozenge with the gate verdict, read as the app. */
+export async function contextStatus(payload) {
+  try {
+    const issue = await getIssueAttachments(payload.extension.issue.id);
+    const hasAssets = issue.attachments.some((a) => isGltfName(a.filename));
+    const gate = hasAssets ? issue.property?.gate ?? 'pending' : 'none';
+    return CONTEXT_STATUS[gate] ? { status: { type: 'lozenge', value: CONTEXT_STATUS[gate] } } : {};
+  } catch (error) {
+    console.error(`Asset Gate context status failed: ${error.message}`);
+    return {};
+  }
+}
+
 // ---------- Custom UI resolver ----------
 
 const resolver = new Resolver();

@@ -18,6 +18,17 @@ modules:
       title: Asset Gate
       icon: resource:app;icon.svg
       viewportSize: large
+  jira:issueContext:
+    - key: asset-gate-context
+      resource: app
+      resolver:
+        function: resolver-fn
+      render: default
+      title: Asset Gate
+      label: Asset Gate
+      icon: resource:app;icon.svg
+      dynamicProperties:
+        function: context-status-fn
   jira:projectSettingsPage:
     - key: asset-gate-settings
       resource: app
@@ -101,6 +112,8 @@ modules:
     - key: sync-consumer-fn
       handler: index.syncConsumer
       timeoutSeconds: 300
+    - key: context-status-fn
+      handler: index.contextStatus
     - key: get-asset-report-fn
       handler: index.getAssetReport
     - key: revalidate-assets-fn
