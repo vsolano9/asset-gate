@@ -2,9 +2,24 @@
 
 - Installation link (production, "Sharing with anyone", Jira): stored in the Developer Console under Asset Gate > Distribution. It installs the latest production deployment, so redeploy production (`scripts/forge.sh deploy --non-interactive -e production`) after the final change.
 - Category: **Apps for Specialized Industries** (games / 3D production). Bonus: **Best Agents – Rovo/Assignable agents** (`rovo:agent` "Tech Art Reviewer" with four `action` modules). Also eligible for **Best app with Atlassian MCP** (`rovo:mcp` "Asset Gate" + `skills/asset-gate/SKILL.md`); only one bonus can win.
-- Demo video (Public): https://youtu.be/fIPWNZCGWhw (1:44). AI voice clone, AI music, Meshy-generated lectern and the injected demo faults are disclosed on the end card and in the description. Two independent reviews (PASS WITH NITS, nits fixed).
+- Demo video (Public): https://youtu.be/JVVh2sLxuoE (1:45). The attach-and-check and workflow scenes are a real-time screen recording of the live app; other scenes are screenshots of the same site. AI voice clone, AI music, Meshy-generated lectern and the injected demo faults are disclosed on the end card and in the description. Reviewed independently twice (first pass: 1 must-fix, fixed; second pass: ready, 0 must-fix). The earlier cut (fIPWNZCGWhw) is now private.
 - Source: https://github.com/vsolano9/asset-gate (public, MIT; demo models are not MIT).
 - AI disclosure (Victor's rule): say plainly that the app was built with AI coding assistance under Victor's direction and that the video voiceover is AI.
+
+## Gallery (3:2, 1500x1000, upload in this order)
+
+Files are in `D:/Work/_local/asset-gate-video/gallery/` (kept out of the repo). Every image is a real capture of the live app or a frame of the demo video.
+
+1. `01-title.jpg`: Asset Gate, a 3D asset gate for Jira built on Atlassian Forge.
+2. `02-blocked-live.jpg`: A centimetre-scale export attached to a work item is blocked: 186 m tall next to the 1.8 m person.
+3. `03-failing-parts.jpg`: Failing checks highlight the parts that caused them (the two extra materials on the van).
+4. `04-workflow-gate.jpg`: The workflow validator refuses *Done* and says why.
+5. `05-rovo-agent.jpg`: Tech Art Reviewer (Rovo agent) explains the fix in plain language.
+6. `06-jql.jpg`: The verdict is searchable in JQL: `assetGate = fail`.
+7. `07-mcp-tools.jpg`: The same tools through the Atlassian MCP server (real response, abridged).
+8. `08-budget.jpg`: Per-project budgets: pick a preset, override any limit.
+
+YouTube thumbnail: `youtube-thumbnail.jpg` (1280x720). App icon: `icon-512.png`.
 
 ## Devpost text (draft)
 
@@ -22,4 +37,4 @@
 
 **What's next.** Per-issue-type budgets (character vs. prop), Bitbucket pull-request checks for assets in repos, texture compression suggestions, and a Marketplace listing.
 
-**Built with AI.** Designed, directed and verified by Victor Solano. Code written with AI coding assistance (Claude Code), which also assembled the demo video from real screenshots of the live app. Voiceover: an AI clone of Victor's voice; music: AI-generated (both ElevenLabs). Demo models come from Victor's own games; the lectern was generated with Meshy AI, and two common export faults were added on purpose for the demo.
+**Built with AI.** Designed, directed and verified by Victor Solano. Code written with AI coding assistance (Claude Code), which also assembled the demo video from a live screen recording and real screenshots of the app. Voiceover: an AI clone of Victor's voice; music: AI-generated (both ElevenLabs). Demo models come from Victor's own games; the lectern was generated with Meshy AI, and two common export faults were added on purpose for the demo.

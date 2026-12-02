@@ -50,7 +50,7 @@ scripts/forge.sh logs -e production --since 15m
 
 ## Current state
 
-- Commit `e4d97bd` fixes the independent code review and is deployed to production as v3.0.0 (a major version, because the unused `read:jira-user` scope was removed). Its blocker was failed analyses looping; it also closes a hole where editing the issue property faked a pass.
+- Commits `e4d97bd` and `2900b58` fix two independent code reviews. Production runs v3.1.0 (major version 3, because the unused `read:jira-user` scope was removed). The fixes cover failed analyses looping, a gate that editing the issue property could fake, real per-instance bounds for GPU instancing, transient download retries and crash-proof report storage.
 - The workflow validator is now `function: validate-transition-fn`. Jira still lists it under rule key `forge:expression-validator` with the same extension ARI, so ART's Done rule kept working without being re-added.
 - Verified on production 2026-12-02:
   - The gate refuses a forged "pass" property, still-pending files and failing files, and allows passing ones (scratch ART-12, since deleted). The work-item-deleted trigger removed ART-12's 3 reports.
@@ -60,7 +60,7 @@ scripts/forge.sh logs -e production --since 15m
   - The app avatar is set in the Developer Console.
 - Tests: `npm test` runs the backend and pure UI-logic suites.
 - Demo items: ART-4..ART-9 (fixed curator, lectern, van, kit, workbench, passing assets), ART-11 and ART-13 (cm-scale curator; ART-13 is the live take: Blocked about 10.5 s after the attachment, Done refused).
-- Demo video: the first public cut is https://youtu.be/fIPWNZCGWhw. A recut with the live recording is in progress in `D:/Work/_local/asset-gate-video`.
+- Demo video (Public): https://youtu.be/JVVh2sLxuoE (105.2 s, -14.3 LUFS, SHA-256 `0bb936b2...0510`, AI label on, passed an independent review). The earlier cut `fIPWNZCGWhw` was set to private. Sources and the live take are in `D:/Work/_local/asset-gate-video`: `python -X utf8 tools/build.py`, then `bash tools/render-parallel.sh 6`. Gallery images and the YouTube thumbnail are in its `gallery/` folder.
 - Open: Devpost submission (Victor submits).
 
 ## Docs

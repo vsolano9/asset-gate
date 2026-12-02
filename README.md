@@ -1,6 +1,6 @@
 # Asset Gate
 
-**A 3D asset QA gate for Jira, built on Atlassian Forge.** Demo video: https://youtu.be/fIPWNZCGWhw
+**A 3D asset QA gate for Jira, built on Atlassian Forge.** Demo video: https://youtu.be/JVVh2sLxuoE
 
 Game and 3D teams track art in Jira, but broken exports usually surface only when they reach the build: a character exported in centimetres (186 m tall), a raw generated model with 300,000 triangles, textures that blow the memory budget, meshes without normals. Asset Gate catches them the moment the file is attached.
 
