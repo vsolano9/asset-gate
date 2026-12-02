@@ -8,7 +8,7 @@
  */
 import Resolver from '@forge/resolver';
 import { Queue } from '@forge/events';
-import { syncIssue } from './lib/sync.js';
+import { syncIssue, budgetFingerprint } from './lib/sync.js';
 import { isGltfName } from './lib/analyze.js';
 import { getIssueAttachments, downloadAttachment, setIssueProperty, PROPERTY_KEY } from './lib/jira.js';
 import { getBudget, getStoredBudget, saveBudget, getReport, saveReport, deleteReport } from './lib/store.js';
@@ -63,9 +63,12 @@ resolver.define('getIssueState', async ({ context }) => {
   const reports = await Promise.all(
     assets.map(async (a) => ({ attachment: a, entry: results[a.id] ?? { s: 'pending', f: a.filename }, report: await getReport(a.id) })),
   );
-  // Assets attached before install (or missed events) are picked up here.
-  if (assets.some((a) => !results[a.id])) await queueSync(issue.id);
-  return { issueKey: issue.key, projectKey: issue.projectKey, summary: issue.property, assets: reports, budget: await getBudget(issue.projectId) };
+  const budget = await getBudget(issue.projectId);
+  const fingerprint = budgetFingerprint(budget);
+  // Assets attached before install (missed events) or checked under an older budget are re-queued here.
+  const stale = reports.some(({ attachment, report }) => !results[attachment.id] || (report && report.budgetFingerprint !== fingerprint));
+  if (stale) await queueSync(issue.id);
+  return { issueKey: issue.key, projectKey: issue.projectKey, summary: issue.property, assets: reports, budget, stale };
 });
 
 resolver.define('revalidate', async ({ context }) => {

@@ -41,7 +41,7 @@ export default function Panel() {
     let timer;
     const tick = async () => {
       const next = await load();
-      const pending = next?.assets?.some((a) => a.entry.s === 'pending' || !a.report);
+      const pending = next?.stale || next?.assets?.some((a) => a.entry.s === 'pending' || !a.report);
       if (pending && polls.current < POLL_LIMIT) {
         polls.current += 1;
         timer = setTimeout(tick, POLL_MS);

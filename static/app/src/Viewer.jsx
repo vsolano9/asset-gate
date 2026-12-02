@@ -8,6 +8,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { requestJira } from '@forge/bridge';
 
 const HIGHLIGHT = new THREE.Color('#E2483D');
@@ -31,22 +34,39 @@ function makeHuman() {
   return group;
 }
 
+/** Screen-facing text label; returns the sprite and its width/height ratio. */
 function textSprite(text) {
+  const font = '600 44px system-ui, sans-serif';
+  const measure = document.createElement('canvas').getContext('2d');
+  measure.font = font;
+  const width = Math.ceil(measure.measureText(text).width) + 48;
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 96;
+  canvas.width = width;
+  canvas.height = 80;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = 'rgba(9,30,66,0.85)';
-  ctx.roundRect?.(0, 0, 512, 96, 18);
+  ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(0, 0, width, 80, 16) : ctx.rect(0, 0, width, 80);
   ctx.fill();
   ctx.fillStyle = '#fff';
-  ctx.font = '600 44px system-ui, sans-serif';
+  ctx.font = font;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 256, 50);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false }));
+  ctx.fillText(text, width / 2, 42);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false }));
   sprite.renderOrder = 10;
-  return sprite;
+  return { sprite, aspect: width / 80 };
+}
+
+/** GLTF loader that also decodes Draco, meshopt and KTX2 from decoders shipped in the app bundle. */
+function makeLoader(renderer) {
+  const loader = new GLTFLoader();
+  const draco = new DRACOLoader().setDecoderPath('./decoders/draco/');
+  const ktx2 = new KTX2Loader().setTranscoderPath('./decoders/basis/').detectSupport(renderer);
+  loader.setDRACOLoader(draco).setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
+  return { loader, dispose: () => { draco.dispose(); ktx2.dispose(); } };
 }
 
 export default function Viewer({ attachmentId, highlightMeshes, onMeshes }) {
@@ -74,6 +94,7 @@ export default function Viewer({ attachmentId, highlightMeshes, onMeshes }) {
     scene.add(sun);
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.01, 10000);
     const controls = new OrbitControls(camera, renderer.domElement);
+    const loaders = makeLoader(renderer);
     controls.enableDamping = true;
 
     let frame;
@@ -95,7 +116,7 @@ export default function Viewer({ attachmentId, highlightMeshes, onMeshes }) {
     (async () => {
       try {
         const buffer = await fetchAttachment(attachmentId);
-        const gltf = await new GLTFLoader().parseAsync(buffer, '');
+        const gltf = await loaders.loader.parseAsync(buffer, '');
         if (disposed) return;
         const root = gltf.scene;
         scene.add(root);
@@ -116,10 +137,11 @@ export default function Viewer({ attachmentId, highlightMeshes, onMeshes }) {
         const size = box.getSize(new THREE.Vector3());
         const center = box.getCenter(new THREE.Vector3());
         scene.add(new THREE.Box3Helper(box, '#1D7AFC'));
-        const label = textSprite(`${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)} m`);
+        const { sprite: label, aspect } = textSprite(`${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)} m`);
         const longest = Math.max(size.x, size.y, size.z, 0.01);
-        label.scale.set(longest * 0.6, longest * 0.11, 1);
-        label.position.set(center.x, box.max.y + longest * 0.12, center.z);
+        const labelHeight = longest * 0.09;
+        label.scale.set(labelHeight * aspect, labelHeight, 1);
+        label.position.set(center.x, box.max.y + labelHeight * 1.2, center.z);
         scene.add(label);
 
         const human = makeHuman();
@@ -152,6 +174,7 @@ export default function Viewer({ attachmentId, highlightMeshes, onMeshes }) {
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', onResize);
       controls.dispose();
+      loaders.dispose();
       renderer.dispose();
       mount.removeChild(renderer.domElement);
       stateRef.current = null;
