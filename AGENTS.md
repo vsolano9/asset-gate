@@ -50,17 +50,18 @@ scripts/forge.sh logs -e production --since 15m
 
 ## Current state
 
-- Commits `e4d97bd` and `2900b58` fix two independent code reviews. Production runs v3.1.0 (major version 3, because the unused `read:jira-user` scope was removed). The fixes cover failed analyses looping, a gate that editing the issue property could fake, real per-instance bounds for GPU instancing, transient download retries and crash-proof report storage.
+- Commits `e4d97bd` and `2900b58` fix two independent code reviews; commit `5e34c5d` adds the result flag (a `jira:issueViewBackgroundScript` that announces finished checks, because Jira cannot refresh the sidebar status from the background). Production runs v3.3.0 (major version 3, because the unused `read:jira-user` scope was removed). The fixes cover failed analyses looping, a gate that editing the issue property could fake, real per-instance bounds for GPU instancing, transient download retries and crash-proof report storage.
 - The workflow validator is now `function: validate-transition-fn`. Jira still lists it under rule key `forge:expression-validator` with the same extension ARI, so ART's Done rule kept working without being re-added.
 - Verified on production 2026-12-02:
   - The gate refuses a forged "pass" property, still-pending files and failing files, and allows passing ones (scratch ART-12, since deleted). The work-item-deleted trigger removed ART-12's 3 reports.
   - Saving the budget re-queued all 7 work items with assets.
   - Draco, meshopt and KTX2 previews render inside Jira.
-  - MCP tools are enabled for the production installation in admin.atlassian.com and answered from an external client.
+  - MCP tools are enabled for the production installation in admin.atlassian.com; re-tested on 3.3.0 from an outside client (mcp-remote 0.16.6 + MCP SDK 1.32.2): four tools listed, real reports for ART-5 and ART-13, the budget and the blocked list.
+  - The result flag appears live with the panel collapsed: "Asset Gate: blocked" (with an Ask Tech Art Reviewer action) and "Asset Gate: ready for build".
   - The app avatar is set in the Developer Console.
 - Tests: `npm test` runs the backend and pure UI-logic suites.
 - Demo items: ART-4..ART-9 (fixed curator, lectern, van, kit, workbench, passing assets), ART-11 and ART-13 (cm-scale curator; ART-13 is the live take: Blocked about 10.5 s after the attachment, Done refused).
-- Demo video (Public): https://youtu.be/JVVh2sLxuoE (105.2 s, -14.3 LUFS, SHA-256 `0bb936b2...0510`, AI label on, passed an independent review). The earlier cut `fIPWNZCGWhw` was set to private. Sources and the live take are in `D:/Work/_local/asset-gate-video`: `python -X utf8 tools/build.py`, then `bash tools/render-parallel.sh 6`. Gallery images and the YouTube thumbnail are in its `gallery/` folder.
+- Demo video (Public): https://youtu.be/ztxAUSCBYc8 (106.8 s, -14.3 LUFS, SHA-256 `c5e874d3...0a26`, AI label on, independent review: 0 must-fix, 0 should-fix). Earlier cuts `fIPWNZCGWhw` and `JVVh2sLxuoE` are private. Sources and the live take are in `D:/Work/_local/asset-gate-video`: `python -X utf8 tools/build.py` (two-pass mix, music stretched by whole bars), then `bash tools/render-parallel.sh 6`. Gallery images and the YouTube thumbnail are in its `gallery/` folder.
 - Open: Devpost submission (Victor submits).
 
 ## Docs
