@@ -24,6 +24,7 @@ Game and 3D teams track art in Jira, but broken exports usually surface only whe
 3. Optional, workflow gate: *Project settings → Workflows*, edit the workflow, open a transition (for example *Done*), *Add rule → Validator → Asset Gate – 3D assets pass budget*, and publish. Work items with failing 3D attachments then cannot take that transition.
 4. Optional, budget: *Project settings → Apps → Asset Gate budget*.
 5. Optional, Rovo: open Rovo chat and pick **Tech Art Reviewer**, or click *Ask Tech Art Reviewer* in the panel. Try "Why did the 3D asset on this work item fail?".
+6. Optional, MCP (for coding agents): a site admin enables the tools in *admin.atlassian.com → your site → Connected apps → Asset Gate → Tools*. Then point any MCP client at `https://mcp.atlassian.com/forge/77bad5bd-c977-48fb-a8ca-d1c13bfdb4a9`, for example `npx mcp-remote@0.16.6 https://mcp.atlassian.com/forge/77bad5bd-c977-48fb-a8ca-d1c13bfdb4a9` (it opens an Atlassian sign-in once). The tools are `get-asset-report`, `revalidate-assets`, `get-asset-budget` and `find-blocked-assets`; [`skills/asset-gate/SKILL.md`](skills/asset-gate/SKILL.md) tells an agent how to use them.
 
 ## How it works
 

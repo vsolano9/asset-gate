@@ -12,6 +12,11 @@ Asset Gate validates every `.glb`/`.gltf` attached to a Jira work item with the 
 - `get-asset-report` (`issueKey`): the gate verdict (`pass`, `fail`, `pending`, `none`), per-asset stats (triangles, draw calls, materials, size in metres, texture sizes) and every failing check with the meshes involved and a fix.
 - `revalidate-assets` (`issueKey`): queues a fresh check. Results usually arrive within a minute.
 - `get-asset-budget` (`projectKey`): the project's limits.
+- `find-blocked-assets` (`projectKey`): the work items whose 3D attachments fail or are still being checked, with the files involved and a JQL query (`assetGate = fail`) to save as a filter.
+
+## Setup
+
+A site admin enables the tools in admin.atlassian.com (site → Connected apps → Asset Gate → Tools). The MCP endpoint is `https://mcp.atlassian.com/forge/77bad5bd-c977-48fb-a8ca-d1c13bfdb4a9`; a stdio client can reach it with `npx mcp-remote@0.16.6 <endpoint>`, which signs in through the browser once. Every call runs as the signed-in user, so it only sees work items that user can see.
 
 ## How to use them
 
