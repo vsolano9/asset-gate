@@ -68,3 +68,27 @@ test('helpers', () => {
   assert.ok(isGltfName('Hero.GLB'));
   assert.ok(!isGltfName('hero.fbx'));
 });
+
+test('material and draw-call failures name the meshes involved', async () => {
+  const { inspectGltf } = await import('../src/lib/gltf-inspect.js');
+  const { runChecks } = await import('../src/lib/budgets.js');
+  const gltf = {
+    asset: { version: '2.0' },
+    scenes: [{ nodes: [0, 1, 2] }],
+    nodes: [{ mesh: 0 }, { mesh: 1 }, { mesh: 1 }],
+    accessors: [{ count: 3, min: [0, 0, 0], max: [1, 1, 1] }],
+    materials: [{ name: 'Body' }, { name: 'Trim' }, { name: 'Glass' }],
+    meshes: [
+      { name: 'Hull', primitives: [{ attributes: { POSITION: 0, NORMAL: 0, TEXCOORD_0: 0 }, material: 0 }, { attributes: { POSITION: 0, NORMAL: 0, TEXCOORD_0: 0 }, material: 2 }] },
+      { name: 'Wheel', primitives: [{ attributes: { POSITION: 0, NORMAL: 0, TEXCOORD_0: 0 }, material: 1 }] },
+    ],
+  };
+  const checks = runChecks({ inspection: inspectGltf(gltf), images: [], fileBytes: 10, validator: { errors: 0, warnings: 0, messages: [] } }, resolveBudget({ maxMaterials: 2, maxDrawCalls: 3 }));
+  const materials = checks.find((c) => c.id === 'materials');
+  assert.equal(materials.status, 'fail');
+  assert.match(materials.fix, /Glass/);
+  assert.deepEqual(materials.parts.map((p) => p.name), ['Hull']);
+  const draws = checks.find((c) => c.id === 'drawCalls');
+  assert.equal(draws.status, 'fail');
+  assert.deepEqual(draws.parts.map((p) => p.name), ['Hull', 'Wheel']);
+});

@@ -142,25 +142,37 @@ export function runChecks(facts, budget) {
     fix: overTris ? `Decimate the heaviest meshes: ${heaviest.slice(0, 3).map((m) => `${m.name} (${fmt(m.triangles * m.instances)})`).join(', ')}.` : null,
   });
 
-  // Draw calls
+  // Draw calls: each primitive of each mesh instance is one draw call.
+  const drawCallsOf = (m) => m.primitives.length * m.instances;
+  const overDraws = inspection.drawCalls > budget.maxDrawCalls;
+  const byDraws = inspection.meshes.filter((m) => drawCallsOf(m) > 0).sort((a, b) => drawCallsOf(b) - drawCallsOf(a));
   add({
     id: 'drawCalls',
     label: 'Draw calls',
-    status: inspection.drawCalls <= budget.maxDrawCalls ? 'pass' : 'fail',
+    status: overDraws ? 'fail' : 'pass',
     actual: fmt(inspection.drawCalls),
     limit: `≤ ${fmt(budget.maxDrawCalls)}`,
-    fix: inspection.drawCalls > budget.maxDrawCalls ? 'Merge meshes that share a material, or atlas materials.' : null,
+    parts: overDraws ? byDraws.slice(0, 8).map(meshPart) : [],
+    fix: overDraws
+      ? `Merge meshes that share a material (or use instancing). Biggest contributors: ${byDraws.slice(0, 3).map((m) => `${m.name} (${drawCallsOf(m)})`).join(', ')}.`
+      : null,
   });
 
-  // Materials
+  // Materials: keep the most used ones, flag the meshes that use the rest.
   const overMaterials = inspection.materialCount > budget.maxMaterials;
+  const usage = (inspection.materials ?? [])
+    .map((mat) => ({ ...mat, uses: inspection.meshes.filter((m) => mat.meshes.includes(m.index)).reduce((sum, m) => sum + m.instances, 0) }))
+    .filter((mat) => mat.uses > 0)
+    .sort((a, b) => b.uses - a.uses);
+  const extra = overMaterials ? usage.slice(budget.maxMaterials) : [];
   add({
     id: 'materials',
     label: 'Materials',
     status: overMaterials ? 'fail' : 'pass',
     actual: fmt(inspection.materialCount),
     limit: `≤ ${fmt(budget.maxMaterials)}`,
-    fix: overMaterials ? 'Atlas textures and merge materials.' : null,
+    parts: dedupeParts(extra.flatMap((mat) => inspection.meshes.filter((m) => mat.meshes.includes(m.index))).map(meshPart)),
+    fix: overMaterials ? `Atlas or merge the least used materials: ${extra.map((m) => m.name).join(', ')}.` : null,
   });
 
   // Textures: size and power-of-two, attributed to the meshes that use them

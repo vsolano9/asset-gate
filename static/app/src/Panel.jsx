@@ -114,12 +114,15 @@ export default function Panel() {
 function AssetCard({ asset, onAsk }) {
   const { attachment, entry, report } = asset;
   const [selected, setSelected] = useState(null);
+  const [focusMesh, setFocusMesh] = useState(null);
   const [showViewer, setShowViewer] = useState(true);
   const status = report && entry.s !== 'pending' ? report.status : entry.s;
   const checks = report?.checks ?? [];
   const failing = checks.filter((c) => c.status !== 'pass');
   const selectedCheck = checks.find((c) => c.id === selected);
-  const highlight = selectedCheck ? selectedCheck.parts.filter((p) => p.kind === 'mesh').map((p) => p.index) : [];
+  const highlight = focusMesh !== null ? [focusMesh] : selectedCheck ? selectedCheck.parts.filter((p) => p.kind === 'mesh').map((p) => p.index) : [];
+  const heavyMeshes = [...(report?.meshes ?? [])].filter((m) => m.instances > 0).sort((a, b) => b.triangles * b.instances - a.triangles * a.instances).slice(0, 8);
+  const totalTris = report?.stats?.triangles || 1;
 
   // Select the first failing check with parts so the preview shows the problem.
   useEffect(() => {
@@ -153,7 +156,10 @@ function AssetCard({ asset, onAsk }) {
             <li
               key={c.id}
               className={`check check-${c.status} ${selected === c.id ? 'selected' : ''}`}
-              onClick={() => setSelected(selected === c.id ? null : c.id)}
+              onClick={() => {
+                setFocusMesh(null);
+                setSelected(selected === c.id ? null : c.id);
+              }}
               title={c.parts.length ? 'Click to highlight the meshes involved' : undefined}
             >
               <span className={`dot dot-${c.status}`}>{STATUS_ICON[c.status]}</span>
@@ -165,6 +171,23 @@ function AssetCard({ asset, onAsk }) {
             </li>
           ))}
         </ul>
+      )}
+      {heavyMeshes.length > 1 && (
+        <details className="meshes">
+          <summary>Heaviest meshes</summary>
+          <ul>
+            {heavyMeshes.map((m) => {
+              const share = (m.triangles * m.instances) / totalTris;
+              return (
+                <li key={m.index} className={focusMesh === m.index ? 'selected' : ''} onClick={() => setFocusMesh(focusMesh === m.index ? null : m.index)}>
+                  <span className="mesh-name">{m.name}{m.instances > 1 ? ` ×${m.instances}` : ''}</span>
+                  <span className="mesh-bar"><i style={{ width: `${Math.max(2, share * 100)}%` }} /></span>
+                  <span className="muted">{fmtInt(m.triangles * m.instances)} tris</span>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
       )}
       {report && (
         <div className="foot muted">

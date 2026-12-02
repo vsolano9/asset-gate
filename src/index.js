@@ -7,9 +7,10 @@
  * - Rovo / MCP actions: getAssetReport, revalidateAssets, getAssetBudget.
  */
 import Resolver from '@forge/resolver';
+import api, { route } from '@forge/api';
 import { Queue } from '@forge/events';
 import { syncIssue, budgetFingerprint } from './lib/sync.js';
-import { isGltfName } from './lib/analyze.js';
+import { isGltfName, REPORT_VERSION } from './lib/analyze.js';
 import { getIssueAttachments, downloadAttachment, setIssueProperty, PROPERTY_KEY } from './lib/jira.js';
 import { getBudget, getStoredBudget, saveBudget, getReport, saveReport, deleteReport } from './lib/store.js';
 import { assertCanSeeIssue, assertCanSeeProject, assertCanAdministerProject, AccessError } from './lib/access.js';
@@ -87,7 +88,7 @@ resolver.define('getIssueState', async ({ context }) => {
   const budget = await getBudget(issue.projectId);
   const fingerprint = budgetFingerprint(budget);
   // Assets attached before install (missed events) or checked under an older budget are re-queued here.
-  const stale = reports.some(({ attachment, report }) => !results[attachment.id] || (report && report.budgetFingerprint !== fingerprint));
+  const stale = reports.some(({ attachment, report }) => !results[attachment.id] || (report && (report.budgetFingerprint !== fingerprint || report.version !== REPORT_VERSION)));
   if (stale) await queueSync(issue.id);
   return { issueKey: issue.key, projectKey: issue.projectKey, summary: issue.property, assets: reports, budget, stale };
 });
@@ -173,6 +174,39 @@ export async function getAssetBudget(payload) {
     const project = await assertCanSeeProject(projectKey);
     return budgetView(project, await getBudget(project.id));
   });
+}
+
+export async function findBlockedAssets(payload) {
+  return actionGuard(async () => {
+    const projectKey = payload?.projectKey || payload?.context?.jira?.projectKey;
+    if (!projectKey) return { error: 'Provide the Jira project key (for example ART).' };
+    const project = await assertCanSeeProject(projectKey);
+    // asUser: the search only returns work items the caller may see.
+    const items = await searchGateIssues(`project = ${project.id} AND assetGate in (fail, pending) ORDER BY updated DESC`);
+    const blocked = items.map((issue) => {
+      const summary = issue.properties?.[PROPERTY_KEY] ?? {};
+      const files = Object.values(summary.results ?? {}).filter((r) => r.s !== 'pass').map((r) => `${r.f} (${r.s})`);
+      return { issueKey: issue.key, summary: issue.fields.summary, gate: summary.gate, failingFiles: files };
+    });
+    return {
+      project: project.key,
+      blockedCount: blocked.filter((b) => b.gate === 'fail').length,
+      checkingCount: blocked.filter((b) => b.gate === 'pending').length,
+      workItems: blocked,
+      jql: `project = ${project.key} AND assetGate = fail`,
+    };
+  });
+}
+
+/** JQL search as the calling user (permission-filtered), including the Asset Gate property. */
+async function searchGateIssues(jql) {
+  const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jql, maxResults: 50, fields: ['summary'], properties: [PROPERTY_KEY] }),
+  });
+  if (!res.ok) throw new Error(`Search failed: HTTP ${res.status}`);
+  return (await res.json()).issues ?? [];
 }
 
 export { PROPERTY_KEY };

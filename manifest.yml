@@ -48,6 +48,20 @@ modules:
           : (issue.attachments.filter(a => (a.filename.toLowerCase().slice(-4) == '.glb' || a.filename.toLowerCase().slice(-5) == '.gltf') && (issue.properties['asset-gate'].results[a.id + ''] == null || issue.properties['asset-gate'].results[a.id + ''].s != 'pass')).length == 0
             ? true
             : 'Asset Gate: ' + issue.attachments.filter(a => (a.filename.toLowerCase().slice(-4) == '.glb' || a.filename.toLowerCase().slice(-5) == '.gltf') && (issue.properties['asset-gate'].results[a.id + ''] == null || issue.properties['asset-gate'].results[a.id + ''].s != 'pass')).map(a => a.filename).join(', ') + ' did not pass the asset budget. See the Asset Gate panel for fixes.'))
+  jira:entityProperty:
+    - key: asset-gate-index
+      entityType: issue
+      propertyKey: asset-gate
+      values:
+        - path: gate
+          type: string
+          searchAlias: assetGate
+        - path: failing
+          type: number
+          searchAlias: assetGateFailing
+        - path: assets
+          type: number
+          searchAlias: assetGateAssets
   rovo:agent:
     - key: tech-art-reviewer
       name: Tech Art Reviewer
@@ -59,10 +73,12 @@ modules:
         - Is this model ready for the build?
         - What is our asset budget?
         - Re-check the assets on this work item
+        - Which 3D assets are blocking our project?
       actions:
         - get-asset-report
         - revalidate-assets
         - get-asset-budget
+        - find-blocked-assets
   rovo:mcp:
     - key: asset-gate-mcp
       name: Asset Gate
@@ -70,6 +86,7 @@ modules:
         - get-asset-report
         - revalidate-assets
         - get-asset-budget
+        - find-blocked-assets
   action:
     - key: get-asset-report
       name: Get 3D asset report
@@ -104,6 +121,17 @@ modules:
           type: string
           required: false
           description: The Jira project key, for example ART. Optional when the conversation is opened from a work item.
+    - key: find-blocked-assets
+      name: Find blocked 3D assets
+      function: find-blocked-assets-fn
+      actionVerb: GET
+      description: Lists the work items in a Jira project whose glTF/GLB attachments fail Asset Gate (or are still being checked), with the failing files, so a lead can see what blocks the build.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example ART. Optional when the conversation is opened from a work item.
   function:
     - key: resolver-fn
       handler: index.resolverHandler
@@ -118,6 +146,8 @@ modules:
       handler: index.getAssetReport
     - key: revalidate-assets-fn
       handler: index.revalidateAssets
+    - key: find-blocked-assets-fn
+      handler: index.findBlockedAssets
     - key: get-asset-budget-fn
       handler: index.getAssetBudget
 resources:

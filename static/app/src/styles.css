@@ -82,3 +82,12 @@ body {
   .check { grid-template-columns: 22px 1fr; }
   .check-actual, .check-limit { grid-column: 2; }
 }
+
+.meshes summary { cursor: pointer; font-weight: 600; font-size: 13px; padding: 2px 0; }
+.meshes ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.meshes li { display: grid; grid-template-columns: minmax(90px, 1.2fr) 1fr auto; gap: 8px; align-items: center; padding: 3px 6px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+.meshes li:hover { background: var(--sunken); }
+.meshes li.selected { background: var(--info-soft); }
+.mesh-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mesh-bar { height: 6px; background: var(--sunken); border-radius: 3px; overflow: hidden; }
+.mesh-bar i { display: block; height: 100%; background: var(--brand); }
