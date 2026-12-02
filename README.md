@@ -1,0 +1,55 @@
+# Asset Gate
+
+**A 3D asset QA gate for Jira, built on Atlassian Forge.**
+
+Game and 3D teams track art in Jira, but broken exports usually surface only when they reach the build: a character exported in centimetres (186 m tall), a raw generated model with 300,000 triangles, textures that blow the memory budget, meshes without normals. Asset Gate catches them the moment the file is attached.
+
+- **Automatic validation.** Every `.glb`/`.gltf` attached to a work item is checked with the official [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator) and against the project's asset budget: triangles, draw calls, materials, texture resolution and power-of-two sizes, file size, normals, UVs, and real-world scale in metres.
+- **See the problem.** The work item shows Ready / Blocked / Checking. The panel lists every check with its value, limit and a concrete fix. A 3D preview highlights the meshes behind the selected failure and stands a 1.8 m person next to the asset, so scale mistakes are obvious.
+- **Gate the workflow.** Add the *Asset Gate – 3D assets pass budget* validator to a transition (for example to *Done*), and Jira refuses the move until every 3D attachment passes.
+- **Ask the Tech Art Reviewer.** A Rovo agent reads the reports, explains failures in plain language, orders fixes by impact and can re-check assets. The same actions are exposed as MCP tools through the `rovo:mcp` module.
+- **Budgets per project.** Presets for Web/three.js, Mobile, and PC/console, with per-field overrides.
+- **Runs on Atlassian.** No external calls: validation, storage and the viewer's Draco/meshopt/KTX2 decoders all run inside Forge.
+
+## Install (judges and testers)
+
+1. Open the installation link from the Devpost submission and install Asset Gate on a Jira Cloud site.
+2. Attach a `.glb` file to any work item. Within a few seconds the **Asset Gate** item in the right sidebar shows the verdict; expand it for the full report and 3D preview. Sample files are in [`demo/`](demo/).
+3. Optional, workflow gate: *Project settings → Workflows*, edit the workflow, open a transition (for example *Done*), *Add rule → Validator → Asset Gate – 3D assets pass budget*, and publish. Work items with failing 3D attachments then cannot take that transition.
+4. Optional, budget: *Project settings → Apps → Asset Gate budget*.
+5. Optional, Rovo: open Rovo chat and pick **Tech Art Reviewer**, or click *Ask Tech Art Reviewer* in the panel. Try "Why did the 3D asset on this work item fail?".
+
+## How it works
+
+```
+Jira attachment created/deleted ──► trigger ──► async queue (one job per work item)
+                                                    │
+                     Khronos glTF Validator + glTF inspection + budget checks
+                                                    │
+                    report ► Forge KVS        summary ► Jira issue property "asset-gate"
+                                                    │                     │
+                     issue panel / sidebar (Custom UI + three.js)   workflow validator (Jira expression)
+                     Rovo agent + actions + rovo:mcp tools
+```
+
+- `src/lib/gltf-inspect.js`: pure glTF/GLB inspection (world-space bounds, instanced triangle counts, draw calls, texture usage).
+- `src/lib/budgets.js`: budget presets and the checks, each naming the meshes involved.
+- `src/lib/sync.js`: idempotent per-issue sync; re-checks when the budget changes.
+- `static/app`: React + three.js Custom UI shared by the issue panel, the sidebar and the settings page.
+
+## Develop
+
+```bash
+npm install && npm --prefix static/app install
+npm test                                  # unit tests (node:test)
+npm --prefix static/app run build
+forge deploy -e development && forge install --site <your-site>.atlassian.net --product jira
+```
+
+## Built with AI assistance
+
+Asset Gate was designed, directed and verified by Victor Solano. The code was written with AI coding assistants (Claude Code), and the demo video uses an AI voiceover. Every feature shown was tested on a live Jira Cloud site.
+
+## License
+
+MIT for the source code; see [LICENSE](LICENSE). The sample models in `demo/` are not MIT-licensed (see `demo/README.md`). Privacy: [PRIVACY.md](PRIVACY.md).
