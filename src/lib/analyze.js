@@ -6,7 +6,7 @@ import { validateBytes } from 'gltf-validator';
 import { inspectGltf, readGltfJson, GltfFormatError } from './gltf-inspect.js';
 import { runChecks, verdict } from './budgets.js';
 
-export const REPORT_VERSION = 4;
+export const REPORT_VERSION = 5;
 const MAX_MESSAGES = 50;
 
 /** True when a file name looks like a glTF asset Asset Gate should check. */

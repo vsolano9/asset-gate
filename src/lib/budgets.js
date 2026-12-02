@@ -87,6 +87,7 @@ export function resolveBudget(stored = {}) {
 
 const isPowerOfTwo = (n) => Number.isInteger(n) && n > 0 && (n & (n - 1)) === 0;
 const meshPart = (mesh, primitives) => ({ kind: 'mesh', index: mesh.index, name: mesh.name, ...(primitives ? { primitives } : {}) });
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const fmt = (n) => (Number.isInteger(n) ? n.toLocaleString('en-US') : n.toFixed(2));
 
 /** Extracts the mesh index from a validator JSON pointer such as /meshes/3/primitives/0. */
@@ -215,7 +216,7 @@ export function runChecks(facts, budget) {
       id: 'normals',
       label: 'Normals present',
       status: noNormals.length ? 'fail' : 'pass',
-      actual: noNormals.length ? `${noNormals.length} meshes without normals` : 'all meshes',
+      actual: noNormals.length ? `${plural(noNormals.length, 'mesh', 'meshes')} without normals` : 'all meshes',
       limit: 'every triangle mesh',
       parts: noNormals.map((m) => meshPart(m)),
       fix: noNormals.length ? 'Export with normals (Blender: glTF export, Geometry > Normals).' : null,
@@ -227,7 +228,7 @@ export function runChecks(facts, budget) {
       id: 'uvs',
       label: 'UVs present',
       status: noUVs.length ? 'fail' : 'pass',
-      actual: noUVs.length ? `${noUVs.length} meshes without UVs` : 'all meshes',
+      actual: noUVs.length ? `${plural(noUVs.length, 'mesh', 'meshes')} without UVs` : 'all meshes',
       limit: 'every triangle mesh',
       parts: noUVs.map((m) => meshPart(m)),
       fix: noUVs.length ? 'Unwrap the listed meshes before export.' : null,
