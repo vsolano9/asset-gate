@@ -13,7 +13,9 @@ Codegeist 2026 entry (Atlassian Forge, Devpost). It is a 3D asset QA gate for Ji
 - Registered on Devpost (solo, 2026-12-02).
 - Workflow gate live on ART's "Done" transition (id 41), added through `POST /rest/api/3/workflows/update` with rule `forge:expression-validator` (parameters `key` = the extension ARI from `/rest/api/3/workflows/capabilities`, `config` = `{}`). Verified: ART-4 refused with Asset Gate's message, ART-9 allowed; fix loop (delete bad file -> gate none -> attach fix -> pass -> Done) verified on a scratch item, since deleted.
 - Settings page verified (save persists, reset restores). Production deployed; distribution "Sharing with anyone" (Jira), app renamed "Asset Gate"; public repo https://github.com/vsolano9/asset-gate (history rewritten to the GitHub noreply email before the first push). README, PRIVACY.md, LICENSE, demo/ assets, skills/asset-gate/SKILL.md, docs/submission.md (Devpost draft).
-- Open: MCP third-party client check (needs admin enabling external MCP), panel polish, video, final production redeploy, Devpost submission.
+- MCP verified 2026-12-02: tools exposed in admin.atlassian.com (site > Connected apps > Asset Gate > Tools: Enabled); endpoint `https://mcp.atlassian.com/forge/77bad5bd-c977-48fb-a8ca-d1c13bfdb4a9`; an SDK client via `mcp-remote@0.16.6` listed `get-asset-report_development`, `revalidate-assets_development`, `get-asset-budget_development`, `find-blocked-assets_development` and returned ART-5's real report. Tool names carry the environment suffix.
+- JQL: `assetGate = fail`, `assetGateFailing > 0`, `assetGateAssets > 0` (jira:entityProperty). New action `find-blocked-assets` (asUser JQL search).
+- Open: video, final production redeploy, Devpost submission (Victor submits).
 
 ## Demo video (Victor delegated all choices, 2026-12-02)
 
