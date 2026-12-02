@@ -2,6 +2,7 @@
 
 - Installation link (production, "Sharing with anyone", Jira): stored in the Developer Console under Asset Gate > Distribution. It installs the latest production deployment, so redeploy production (`scripts/forge.sh deploy --non-interactive -e production`) after the final change.
 - Category: **Apps for Specialized Industries** (games / 3D production). Bonus: **Best Agents – Rovo/Assignable agents** (`rovo:agent` "Tech Art Reviewer" with three `action` modules). Also eligible for **Best app with Atlassian MCP** (`rovo:mcp` "Asset Gate" + `skills/asset-gate/SKILL.md`); only one bonus can win.
+- Demo video: https://youtu.be/_WOkD2Cemqg (1:45, AI voiceover disclosed; must be Public before submitting).
 - Source: https://github.com/vsolano9/asset-gate (public, MIT; demo models are not MIT).
 - AI disclosure (Victor's rule): say plainly that the app was built with AI coding assistance under Victor's direction and that the video voiceover is AI.
 
