@@ -147,6 +147,13 @@ export default function Viewer({ attachmentId, highlightMeshes, onMeshes }) {
         const human = makeHuman();
         human.position.set(box.max.x + Math.max(0.4, longest * 0.15), box.min.y, center.z);
         scene.add(human);
+        // Fixed-size marker so the reference person stays visible next to a mis-scaled asset.
+        const { sprite: tag, aspect: tagAspect } = textSprite('1.8 m person ▼');
+        tag.material.sizeAttenuation = false;
+        tag.scale.set(0.05 * tagAspect, 0.05, 1);
+        tag.center.set(0.5, 0);
+        tag.position.set(human.position.x, human.position.y + 1.9, human.position.z);
+        scene.add(tag);
 
         const fit = new THREE.Box3().setFromObject(root).union(new THREE.Box3().setFromObject(human));
         const fitSize = fit.getSize(new THREE.Vector3());

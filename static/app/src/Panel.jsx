@@ -118,7 +118,9 @@ function AssetCard({ asset, onAsk }) {
   const [showViewer, setShowViewer] = useState(true);
   const status = report && entry.s !== 'pending' ? report.status : entry.s;
   const checks = report?.checks ?? [];
-  const failing = checks.filter((c) => c.status !== 'pass');
+  const failing = checks.filter((c) => c.status !== 'pass').sort((a, b) => (a.status === 'fail' ? 0 : 1) - (b.status === 'fail' ? 0 : 1));
+  const passing = checks.filter((c) => c.status === 'pass');
+  const [showPassing, setShowPassing] = useState(false);
   const selectedCheck = checks.find((c) => c.id === selected);
   const highlight = focusMesh !== null ? [focusMesh] : selectedCheck ? selectedCheck.parts.filter((p) => p.kind === 'mesh').map((p) => p.index) : [];
   const heavyMeshes = [...(report?.meshes ?? [])].filter((m) => m.instances > 0).sort((a, b) => b.triangles * b.instances - a.triangles * a.instances).slice(0, 8);
@@ -152,7 +154,7 @@ function AssetCard({ asset, onAsk }) {
       {showViewer && entry.s !== 'pending' && <Viewer attachmentId={attachment.id} highlightMeshes={highlight} />}
       {checks.length > 0 && (
         <ul className="checks">
-          {checks.map((c) => (
+          {[...failing, ...(showPassing ? passing : [])].map((c) => (
             <li
               key={c.id}
               className={`check check-${c.status} ${selected === c.id ? 'selected' : ''}`}
@@ -164,12 +166,19 @@ function AssetCard({ asset, onAsk }) {
             >
               <span className={`dot dot-${c.status}`}>{STATUS_ICON[c.status]}</span>
               <span className="check-label">{c.label}</span>
-              <span className="check-actual">{c.actual}</span>
-              <span className="check-limit muted">{c.limit}</span>
+              <span className="check-value">
+                <span className="check-actual">{c.actual}</span>
+                <span className="check-limit muted"> {c.limit}</span>
+              </span>
               {c.status !== 'pass' && c.fix && <div className="check-fix">{c.fix}</div>}
               {c.status !== 'pass' && c.parts.length > 0 && <div className="check-parts muted">Meshes: {c.parts.map((p) => p.name).join(', ')}</div>}
             </li>
           ))}
+          {passing.length > 0 && (
+            <li className="check-toggle" onClick={() => setShowPassing((v) => !v)}>
+              {showPassing ? 'Hide passing checks' : `✓ ${passing.length} checks passed — show`}
+            </li>
+          )}
         </ul>
       )}
       {heavyMeshes.length > 1 && (

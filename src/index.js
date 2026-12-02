@@ -88,7 +88,7 @@ resolver.define('getIssueState', async ({ context }) => {
   const budget = await getBudget(issue.projectId);
   const fingerprint = budgetFingerprint(budget);
   // Assets attached before install (missed events) or checked under an older budget are re-queued here.
-  const stale = reports.some(({ attachment, report }) => !results[attachment.id] || (report && (report.budgetFingerprint !== fingerprint || report.version !== REPORT_VERSION)));
+  const stale = reports.some(({ attachment, report }) => !results[attachment.id] || !report || report.budgetFingerprint !== fingerprint || report.version !== REPORT_VERSION);
   if (stale) await queueSync(issue.id);
   return { issueKey: issue.key, projectKey: issue.projectKey, summary: issue.property, assets: reports, budget, stale };
 });
