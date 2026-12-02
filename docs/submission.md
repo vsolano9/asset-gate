@@ -2,7 +2,7 @@
 
 - Installation link (production, "Sharing with anyone", Jira): stored in the Developer Console under Asset Gate > Distribution. It installs the latest production deployment, so redeploy production (`scripts/forge.sh deploy --non-interactive -e production`) after the final change.
 - Category: **Apps for Specialized Industries** (games / 3D production). Bonus: **Best Agents – Rovo/Assignable agents** (`rovo:agent` "Tech Art Reviewer" with three `action` modules). Also eligible for **Best app with Atlassian MCP** (`rovo:mcp` "Asset Gate" + `skills/asset-gate/SKILL.md`); only one bonus can win.
-- Demo video: https://youtu.be/_WOkD2Cemqg (1:45, AI voiceover disclosed; must be Public before submitting).
+- Demo video (Public): https://youtu.be/fIPWNZCGWhw (1:44). AI voice clone, AI music, Meshy-generated lectern and the injected demo faults are disclosed on the end card and in the description. Two independent reviews (PASS WITH NITS, nits fixed).
 - Source: https://github.com/vsolano9/asset-gate (public, MIT; demo models are not MIT).
 - AI disclosure (Victor's rule): say plainly that the app was built with AI coding assistance under Victor's direction and that the video voiceover is AI.
 
@@ -22,4 +22,4 @@
 
 **What's next.** Per-issue-type budgets (character vs. prop), Bitbucket pull-request checks for assets in repos, texture compression suggestions, and a Marketplace listing.
 
-**Built with AI.** Designed, directed and verified by Victor Solano. Code written with AI coding assistance (Claude Code). The demo video voiceover is AI-generated (ElevenLabs).
+**Built with AI.** Designed, directed and verified by Victor Solano. Code written with AI coding assistance (Claude Code), which also assembled the demo video from real screenshots of the live app. Voiceover: an AI clone of Victor's voice; music: AI-generated (both ElevenLabs). Demo models come from Victor's own games; the lectern was generated with Meshy AI, and two common export faults were added on purpose for the demo.
